@@ -138,6 +138,54 @@ void line_test(const Frame& start, const Pose& p)
           std::abs(turn.back()[5]-start[5]) > 500000, "full turn or angle unwrapping");
 }
 
+void precision_test(const Frame& start, const Pose& p)
+{
+    for (int axis=0; axis<6; ++axis) for (int sign : {-1,1}) {
+        Pose delta{};
+        delta[axis] = sign*0.1;
+        for (bool joint : {false,true}) {
+            if (!joint && axis >= 3) continue;
+            JogReference ref;
+            Frame f = start;
+            for (int k=1; k<=100; ++k) {
+                f = ref.plan(f,joint ? "JOINT" : "JOG",20,{delta},{}).back();
+                if (joint) {
+                    check(f[axis] == joint_encoder::relative_target(axis,start[axis],k*delta[axis]),
+                          "accumulated joint rounding");
+                } else {
+                    Vec goal = xyz(p);
+                    goal[axis] += k*delta[axis];
+                    check((xyz(feedback_pose(f))-goal).norm()<0.01,"accumulated XYZ rounding");
+                }
+            }
+            ref.plan(f,"MOVEJREL",20,{Pose{}},{});
+            check(ref.axis == -1,"unrelated move retained jog reference");
+        }
+    }
+    for (std::string kind : {"JOINT","JOG","MOVEL","MOVELREL"}) {
+        const double dx = kind.find("MOVEL")==0 ? 12 : 0.1;
+        const Pose goal = kind=="MOVEL" ? shifted(p,dx,0,0) : Pose{{dx,0,0,0,0,0}};
+        for (double speed : {20.,200.,1000.}) {
+            auto frames = run(start,kind,speed,{goal});
+            frames.push_back(frames.back()); // include return to zero velocity
+            Frame last=start, velocity{};
+            for (const Frame& f : frames) {
+                for (int j=0; j<6; ++j) {
+                    const int v = f[j]-last[j];
+                    // 1.093 counts/tick² plus at most two counts of rounding.
+                    check(std::abs(v-velocity[j])<=3,"abrupt velocity change");
+                    velocity[j]=v;
+                }
+                if (kind!="JOINT") {
+                    const Pose q = feedback_pose(f);
+                    check(std::hypot(q[1]-p[1],q[2]-p[2])<0.01,"high speed line deviation");
+                }
+                last=f;
+            }
+        }
+    }
+}
+
 void hold_test(const Frame& start, const Pose& p)
 {
     for (bool joint : {false,true}) for (int axis = 0; axis < 6; ++axis) for (int sign : {-1,1}) {
@@ -271,6 +319,7 @@ int main()
         check_feedback({{100456,-20112,342777,-85550,120555,552122}});
         joint_test(start);
         line_test(start,p);
+        precision_test(start,p);
         hold_test(start,p);
         diagnostic_test(start,p);
         arc_test(start,p);

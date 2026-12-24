@@ -73,6 +73,17 @@ class ControllerTest(unittest.TestCase):
             lambda state: state["sample"]["enabled"] and state["sample"]["phase"] == "idle",
         )["sample"]
 
+    def test_jog_rounding_across_manual_commands(self):
+        start = self.enable()
+        step = row("fine", "JOG", speed=20, delta=[0.1, 0, 0, 0, 0, 0])
+        plan = preview(dict(steps=[row("loop", "REPEAT", count=10, body=[step])]), start)
+        for _ in range(10):
+            self.action("run", steps=[step])
+            end = self.result("done")["sample"]["pose"]
+        for i, expected in enumerate(plan["paths"][-1]["xyz"][-1]):
+            self.assertAlmostEqual(end[i], expected, delta=0.001)
+            self.assertAlmostEqual(end[i], start["pose"][i] + (i == 0), delta=0.01)
+
     def test_movement_completes_before_output(self):
         goal = self.enable()["q"][:]
         goal[0] += 6

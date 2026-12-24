@@ -18,6 +18,8 @@ constexpr double a2 = 425, a3 = 330, d4 = 191, d5 = 164, d6 = 166.5;
 constexpr std::size_t max_frames = 2000000, max_points = 100000;
 constexpr int max_increment = 73; // panel_bus.cpp, counts per 1 ms cycle
 constexpr double joint_speed = 50.0; // deg/s, below 73 counts/ms after rounding
+// Peak slope of stream_hold's 100 ms smoothstep, in degrees/tick².
+constexpr double joint_accel = 1.5 * joint_speed / (1000 * 100);
 constexpr double max_linear_speed = 6*joint_speed*rad*(a2+a3+d4+d5+d6);
 
 std::string waypoint(std::size_t index, const Pose& point, bool joint)
@@ -166,7 +168,10 @@ std::vector<Frame> joint_plan(const Frame& start, Pose end, bool relative,
     if (encode(end) == start) return {start};
     // Peak derivative of the unit quintic is 15/8. At 50 deg/s even the
     // rounded encoder commands differ by at most 73 counts per tick.
-    const std::size_t n = cycles(1875*length/std::min(speed,joint_speed));
+    // Peak absolute second derivative of the quintic is 10/sqrt(3).
+    const double by_speed = 1875*length/std::min(speed,joint_speed);
+    const double by_accel = std::sqrt((10/std::sqrt(3.0))*length/joint_accel);
+    const std::size_t n = cycles(std::max(by_speed,by_accel));
     std::vector<Frame> frames;
     frames.reserve(n);
     for (std::size_t k = 1; k <= n; ++k) {
@@ -219,6 +224,8 @@ struct Path {
     Frame counts;
     std::vector<Frame> frames;
     double peak = 0;
+    bool isolated = false;
+    double stretch = 1, acceleration = 0;
     std::size_t node = 1, peak_node = 1;
 
     Path(const Frame& start, double rate, const Cancel& cancel)
@@ -229,13 +236,21 @@ struct Path {
     {
         check_cancel(cancelled);
         const Feed feed(length,speed,enter,leave);
-        const std::size_t n = cycles(1000*length/(speed*feed.area), frames.size());
+        const auto nominal = cycles(1000*length/(speed*feed.area), frames.size());
+        const auto n = cycles(stretch*nominal, frames.size());
+        Pose velocity{};
         for (std::size_t k = 1; k <= n; ++k) {
             if (k%64 == 0) check_cancel(cancelled);
             const double u = k == n ? 1.0 : feed.fraction(double(k)/n);
             const Pose current = inverse(curve(u), previous);
             const Frame next = encode(current);
             for (int j = 0; j < 6; ++j) {
+                if (isolated) {
+                    const double v = current[j]-previous[j];
+                    acceleration = std::max(acceleration,std::abs(v-velocity[j]));
+                    if (k == n) acceleration = std::max(acceleration,std::abs(v));
+                    velocity[j] = v;
+                }
                 const double step = std::abs(double(next[j])-counts[j]);
                 if (step > peak) {
                     peak = step;
@@ -454,8 +469,13 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
         speed = std::min(speed, 6*joint_speed);
     // Each retry regenerates the same geometric path with more time. Never
     // truncate travel or return a prefix when an IK branch is discontinuous.
+    // Shared-speed knots on compound paths cannot be retimed independently.
+    const bool isolated = kind == "MOVEL" || kind == "MOVELREL" || kind == "JOG";
+    double stretch = 1;
     for (int attempt = 0; ; ++attempt) {
         Path path(start,speed,cancelled);
+        path.isolated = isolated;
+        path.stretch = stretch;
         try {
             cartesian(path,kind,nodes,initial,points.front());
         } catch (const std::exception& e) {
@@ -463,14 +483,52 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
             throw std::runtime_error(waypoint(i,points[i],false)+e.what());
         }
         if (path.frames.empty()) return {start};
-        if (path.peak <= max_increment) return std::move(path.frames);
+        if (path.peak <= max_increment && path.acceleration <= joint_accel)
+            return std::move(path.frames);
         if (attempt == 4) {
             const auto i = nodes.size() == 1 ? 0 : source[path.peak_node];
             throw std::runtime_error(waypoint(i,points[i],false)+
                                      "轨迹无法满足相邻周期的关节连续性，请调整路径或起始姿态。");
         }
-        speed *= (max_increment-2)/path.peak;
+        if (isolated) {
+            // Keep the feed shape. Velocity scales as 1/T and acceleration
+            // as 1/T². Regenerate and check every sample again.
+            stretch *= std::max(path.peak/(max_increment-2),
+                                1.05*std::sqrt(path.acceleration/joint_accel));
+        } else {
+            speed *= (max_increment-2)/path.peak;
+        }
     }
+}
+
+std::vector<Frame> JogReference::plan(const Frame& start, const std::string& kind,
+                                      double speed, const std::vector<Pose>& points,
+                                      const Cancel& cancelled)
+{
+    const bool is_joint = kind == "JOINT";
+    const int prior = axis;
+    axis = -1; // Failed plans must not advance or retain the reference.
+    if ((is_joint || kind == "JOG") && points.size() == 1) {
+        const Pose& delta = points.front();
+        if (std::count(delta.begin(),delta.end(),0.0) == 5) {
+            const int i = std::find_if(delta.begin(),delta.end(),
+                                       [](double v){return v != 0;}) - delta.begin();
+            // Keep angular JOG's own unwrapped ABC interpolation.
+            if (is_joint || i < 3) {
+                const bool reuse = prior == i && joint == is_joint && start == endpoint;
+                Pose goal = reuse ? ideal : (is_joint ? degrees(start) : feedback_pose(start));
+                goal[i] += delta[i];
+                auto frames = plan_motion(start,is_joint ? "MOVEJ" : "MOVEL",
+                                          speed,{goal},cancelled);
+                ideal = goal;
+                endpoint = frames.back();
+                joint = is_joint;
+                axis = i;
+                return frames;
+            }
+        }
+    }
+    return plan_motion(start,kind,speed,points,cancelled);
 }
 
 void stream_hold(const Frame& start, bool joint, int axis, int sign, double speed,

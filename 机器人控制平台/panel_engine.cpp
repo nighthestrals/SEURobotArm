@@ -444,6 +444,7 @@ struct Hold {
 };
 
 struct Plan {
+    JogReference jog;
     Frame start{};
     std::uint64_t ticket = 0;
     std::string kind, error;
@@ -498,7 +499,7 @@ private:
                     stream_hold(p->start,p->kind == "JOINT",p->hold->axis,p->hold->sign,p->speed,
                                 [&](const Frame& f){ return p->hold->push(f,current_,p->ticket); });
                 } else {
-                    p->path = plan_motion(p->start,p->kind,p->speed,p->points,
+                    p->path = p->jog.plan(p->start,p->kind,p->speed,p->points,
                                           [&]{ return current_ != p->ticket; });
                     if (p->path.empty()) throw std::runtime_error("未生成运动轨迹。");
                 }
@@ -636,6 +637,8 @@ public:
         if (!fresh(state_,Clock::now()) || !state_.sample.enabled || !enable_ || state_.phase != Phase::idle)
             throw std::runtime_error("请等待使能完成和运动空闲。");
         plan.start = target_;
+        if (!plan.hold) plan.jog = jog_;
+        jog_ = {};
         hold_ = plan.hold;
         if (hold_) hold_->deadline = Clock::now()+hold_timeout;
         state_.ticket = plan.ticket;
@@ -666,6 +669,7 @@ public:
         if (!fresh(state_,Clock::now())) p.error = "规划结束时总线反馈已中断。";
         if (!p.error.empty()) { state_.phase = Phase::idle; return false; }
         path_.swap(p.path);
+        jog_ = p.jog; // Only idle plans can reuse it. Stop clears it.
         state_.duration = path_.size();
         state_.phase = Phase::moving;
         return true;
@@ -677,6 +681,7 @@ private:
         state_.phase = Phase::disabled;
     }
     void reset_progress() {
+        jog_ = {};
         if (hold_) hold_->closed = true;
         hold_.reset();
         state_.ticket = state_.step = state_.duration = 0;
@@ -684,6 +689,7 @@ private:
     std::mutex mutex_;
     Snapshot state_;
     Frame target_{};
+    JogReference jog_;
     bool enable_ = false;
     std::uint64_t power_ticket_ = 0, power_ready_id_ = 0;
     Clock::time_point power_deadline_{};
@@ -978,6 +984,7 @@ int preview() {
         if (!(std::cin >> q)) throw std::runtime_error("缺少预览起始角。");
         start[j] = joint_encoder::relative_target(j,0,q-joint_encoder::degrees(j,0));
     }
+    JogReference jog;
     std::cout << std::setprecision(10);
     std::string kind;
     double speed;
@@ -987,7 +994,7 @@ int preview() {
         std::vector<Pose> points(n);
         for (auto& point : points)
             for (double& v : point) if (!(std::cin >> v)) throw std::runtime_error("预览点不完整。");
-        auto path = plan_motion(start,kind,speed,points,[] { return false; });
+        auto path = jog.plan(start,kind,speed,points,[] { return false; });
         if (path.empty()) throw std::runtime_error("预览规划为空。");
         std::cout << "{\"ms\":" << path.size() << ",\"xyz\":[";
         const auto emit = [](const Frame& frame) {

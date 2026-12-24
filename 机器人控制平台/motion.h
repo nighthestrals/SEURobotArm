@@ -17,6 +17,19 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
                                double speed, const std::vector<Pose>& points,
                                const std::function<bool()>& cancelled);
 
+// Carry only the ideal endpoint of successive single-axis steps. The
+// controller discards this state on interruption or any other motion.
+struct JogReference {
+    int axis = -1;
+    bool joint = false;
+    Frame endpoint{};
+    Pose ideal{};
+
+    std::vector<Frame> plan(const Frame& start, const std::string& kind,
+                            double speed, const std::vector<Pose>& points,
+                            const std::function<bool()>& cancelled);
+};
+
 // Generate continuous jog frames off the bus thread until cancelled by the consumer.
 void stream_hold(const Frame& start, bool joint, int axis, int sign, double speed,
                  const std::function<bool(const Frame&)>& emit);
