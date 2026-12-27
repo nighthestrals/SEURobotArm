@@ -548,8 +548,8 @@ function createEditor(){
         part("p",trace.join("  →  "),"numbers"),
         part("p","按当前关节角和输入值离线计算，未下发运动或 I/O。预览假设 WaitDI 条件可满足，不计输入等待、断点暂停和指令切换时间。实际运行按现场输入重新判断。预览不检查障碍物。","hint"));
   }
-  function preview(steps,onlyId){
-    return window.Planner?.generate(steps,onlyId,!window.Workspace?.all());
+  function preview(steps,onlyId,draft,stillCurrent){
+    return window.Planner?.generate(steps,onlyId,!!draft||!window.Workspace?.all(),false,draft,stillCurrent);
   }
   el("preview").onclick=()=>preview(project.steps);
   return {append,appendMany,remember,render,reset,highlight,preview,location,locateError,details,

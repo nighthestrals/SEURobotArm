@@ -277,6 +277,7 @@ enum class Phase { disabled, enabling, idle, planning, moving, fault };
 struct Snapshot {
     PanelSample sample{};
     Frame target{};
+    JogReference jog{};
     Clock::time_point received{};
     Phase phase = Phase::disabled;
     std::uint16_t sent_outputs = 0;
@@ -402,6 +403,13 @@ void publish(const Protocol& protocol, const Snapshot& s)
          << "],\"outputs\":" << unsigned(sample.outputs) << ",\"inputs\":";
     if (sample.io_ready) json << unsigned(sample.inputs);
     else json << "null";
+    if (s.jog.axis >= 0 && sample.actual == s.jog.endpoint) {
+        json << ",\"jog_reference\":{\"axis\":" << s.jog.axis << ",\"joint\":" << s.jog.joint
+             << ",\"travel\":" << std::defaultfloat << std::setprecision(17) << s.jog.travel
+             << std::fixed << std::setprecision(7) << ",\"origin\":[";
+        for (int j=0; j<6; ++j) json << (j ? "," : "") << s.jog.origin[j];
+        json << "]}";
+    }
     const auto& drive = sample.drive;
     if (drive.stage != DriveStage::simulated) {
         static const char* stages[] = {"simulated","off","resetting","preparing","ready","switching",
@@ -451,6 +459,7 @@ struct Hold {
 };
 
 struct Plan {
+    JogReference jog;
     Frame start{};
     std::uint64_t ticket = 0;
     std::string kind, error;
@@ -505,7 +514,7 @@ private:
                     stream_hold(p->start,p->kind == "JOINT",p->hold->axis,p->hold->sign,p->speed,
                                 [&](const Frame& f){ return p->hold->push(f,current_,p->ticket); });
                 } else {
-                    p->path = plan_motion(p->start,p->kind,p->speed,p->points,
+                    p->path = p->jog.plan(p->start,p->kind,p->speed,p->points,
                                           [&]{ return current_ != p->ticket; });
                     if (p->path.empty()) throw std::runtime_error("未生成运动轨迹。");
                 }
@@ -536,8 +545,12 @@ public:
         const auto received = Clock::now();
         // A real gap between samples must not restart a buffered motion on recovery.
         // Keep the last target. The protocol thread reports the interrupted ticket.
-        if ((state_.phase == Phase::moving || state_.phase == Phase::planning)
-                && !fresh(state_, received)) {
+        const bool interrupted = !fresh(state_, received);
+        if (interrupted) {
+            state_.jog = {};
+            pending_jog_ = {};
+        }
+        if (interrupted && (state_.phase == Phase::moving || state_.phase == Phase::planning)) {
             state_.interrupted_motion = state_.ticket;
             if (hold_) hold_->closed = true;
             state_.phase = Phase::idle;
@@ -580,7 +593,9 @@ public:
                 if (state_.step < path_.size()) {
                     state_.target = path_[state_.step++];
                 } else {
-                    // The final target has crossed a bus cycle. No extra waypoint tolerance gate.
+                    // Commit fractional travel only after a full cycle at the endpoint.
+                    state_.jog = pending_jog_;
+                    pending_jog_ = {};
                     state_.completed = state_.ticket;
                     state_.phase = Phase::idle;
                 }
@@ -643,6 +658,8 @@ public:
         if (!fresh(state_,Clock::now()) || !state_.sample.enabled || !enable_ || state_.phase != Phase::idle)
             throw std::runtime_error("请等待使能完成和运动空闲。");
         plan.start = state_.target;
+        if (!plan.hold) plan.jog = state_.jog;
+        state_.jog = {};
         hold_ = plan.hold;
         if (hold_) hold_->deadline = Clock::now()+hold_timeout;
         state_.ticket = plan.ticket;
@@ -673,6 +690,7 @@ public:
         if (!fresh(state_,Clock::now())) p.error = "规划结束时总线反馈已中断。";
         if (!p.error.empty()) { state_.phase = Phase::idle; return false; }
         path_.swap(p.path);
+        pending_jog_ = p.jog;
         state_.duration = path_.size();
         state_.phase = Phase::moving;
         return true;
@@ -684,12 +702,15 @@ private:
         state_.phase = Phase::disabled;
     }
     void reset_progress() {
+        state_.jog = {};
+        pending_jog_ = {};
         if (hold_) hold_->closed = true;
         hold_.reset();
         state_.ticket = state_.step = state_.duration = 0;
     }
     std::mutex mutex_;
     Snapshot state_;
+    JogReference pending_jog_;
     bool enable_ = false;
     std::uint64_t power_ticket_ = 0, power_ready_id_ = 0;
     Clock::time_point power_deadline_{};
@@ -984,6 +1005,18 @@ int preview() {
         if (!(std::cin >> q)) throw std::runtime_error("缺少预览起始角。");
         start[j] = joint_encoder::relative_target(j,0,q-joint_encoder::degrees(j,0));
     }
+    JogReference jog;
+    // Optional completed reference from this panel's own feedback, never
+    // from a saved project. Legacy six-angle preview requests start fresh.
+    if ((std::cin >> std::ws).peek() == '@') {
+        std::cin.get();
+        if (!(std::cin >> jog.axis >> jog.joint >> jog.travel) ||
+            jog.axis < 0 || jog.axis >= (jog.joint ? 6 : 3) || !std::isfinite(jog.travel))
+            throw std::runtime_error("预览点动参考无效。");
+        for (auto& count : jog.origin)
+            if (!(std::cin >> count)) throw std::runtime_error("预览点动参考不完整。");
+        jog.endpoint = start;
+    }
     std::cout << std::setprecision(10);
     std::string kind;
     double speed;
@@ -993,7 +1026,7 @@ int preview() {
         std::vector<Pose> points(n);
         for (auto& point : points)
             for (double& v : point) if (!(std::cin >> v)) throw std::runtime_error("预览点不完整。");
-        auto path = plan_motion(start,kind,speed,points,[] { return false; });
+        auto path = jog.plan(start,kind,speed,points,[] { return false; });
         if (path.empty()) throw std::runtime_error("预览规划为空。");
         std::cout << "{\"ms\":" << path.size() << ",\"xyz\":[";
         const auto emit = [](const Frame& frame) {
@@ -1023,7 +1056,7 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 2 && std::string(argv[1]) == "--kinematics") {
-            std::cout << "lab2-flange-v2";
+            std::cout << "lab2-flange-v3";
             for (double sign : panel_to_dh_signs()) std::cout << ' ' << int(sign);
             std::cout << '\n';
             return 0;

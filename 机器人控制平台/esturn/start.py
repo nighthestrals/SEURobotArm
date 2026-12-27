@@ -44,6 +44,13 @@ def check():
         else:
             actual[name] = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     version = match_version(manifest, actual)
+    # Older supported releases predate the offline drawing assets.
+    for name, expected in manifest.get("assets", {}).get(version, {}).items():
+        path = ROOT / name
+        if not path.is_file():
+            missing.append(name)
+        elif hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != expected:
+            raise SystemExit("手绘资源版本不匹配，请使用完整的同版安装包。" + name)
     for name, _ in ASSETS.values():
         if not (HERE / name).is_file():
             missing.append("esturn/" + name)

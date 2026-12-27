@@ -15,7 +15,7 @@ const files = {
   "text/html; charset=utf-8": ["index.html"],
   "text/css; charset=utf-8": ["panel.css", "drawing.css", "editor.css"],
   "text/javascript; charset=utf-8": [
-    "robot_view.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js"
+    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js"
   ]
 };
 const stages = {
@@ -290,4 +290,58 @@ test("只读页面无法确认、取消或退使能", async t => {
   }
   await p.assertQuiet();
   assert.deepEqual(p.bodies(), []);
+});
+
+test("SVG 几何导入保留子路径、圆弧、分组变换和闭合，不发送运动", async t => {
+  const {page,bodies}=await panel(t);
+  const result=await page.evaluate(()=>{
+    const svg=body=>Artwork.svg('<svg xmlns="http://www.w3.org/2000/svg">'+body+'</svg>',100,100);
+    const lines=svg('<path d="M0 0L10 0m0 10h-10"/><g transform="translate(10,0)"><line x2="10"/></g>');
+    const curves=svg('<path d="M0 0Q10 20 20 0T40 0A5 5 0 0 1 50 0Z"/><ellipse rx="9" ry="4"/><polygon points="1,1 3,2 5,1"/>');
+    const invalid=['<path d="M?"/>','<image href="invalid"/>','<text>东</text>','<script>throw 1</script>'];
+    return {lines,curves,rejected:invalid.map(s=>{try{svg(s);return false;}catch{return true;}})};
+  });
+  assert.equal(result.lines.length,3);
+  assert.deepEqual(result.lines[0][1],result.lines[2][0]);
+  assert.ok(result.lines[1][0][1]>result.lines[0][0][1]);
+  assert.ok(result.curves[0].length>10);
+  for(const curve of result.curves)assert.deepEqual(curve[0],curve.at(-1));
+  assert.ok(result.rejected.every(Boolean));
+  assert.deepEqual(bodies(),[]);
+});
+
+test("SVG 用变换后的曲线极值居中并忽略空路径", async t => {
+  const {page}=await panel(t);
+  const result=await page.evaluate(()=>{
+    const svg=body=>Artwork.svg('<svg xmlns="http://www.w3.org/2000/svg">'+body+'</svg>',100,100);
+    const quadratic='<path d="M0 0Q50 100 100 0"/>';
+    const empty='<path d="M500 -500 M600 600Z M700 700l0 0 M800 800q0 0 0 0"/>';
+    const reject=body=>{
+      try { svg(body); return ""; } catch (error) { return error.message; }
+    };
+    return {
+      quadratic:svg(quadratic)[0],
+      cubic:svg('<path d="M0 0C0 100 100 100 100 0"/>')[0],
+      inflected:svg('<path d="M0 0C0 120 100 -120 100 0"/>')[0],
+      transformed:svg('<g transform="matrix(1,0,1,1,10,-20)">'+quadratic+'</g>')[0],
+      mixed:svg(empty+'<path d="M0 0Q50 100 100 0 M-900 -900Z"/>'),
+      emptyError:reject(empty),
+      coordinateError:reject('<path d="M0 0Q1.5e10 0 1 0"/>')
+    };
+  });
+  const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.001,`${actual} expected near ${expected}`);
+  const maxY=points=>Math.max(...points.map(p=>p[1]));
+  near(result.quadratic[0][1],.27);
+  near(maxY(result.quadratic),.73);
+  near(result.cubic[0][1],.155);
+  near(maxY(result.cubic),.845);
+  near(Math.min(...result.inflected.map(p=>p[1])),.5-.184*Math.sqrt(3));
+  near(maxY(result.inflected),.5+.184*Math.sqrt(3));
+  near(result.inflected[0][0],.04);
+  near(result.transformed[0][1],.5-25*.92/112.5);
+  near(result.transformed.at(-1)[0],.5+43.75*.92/112.5);
+  near(Math.max(...result.transformed.map(p=>p[0])),.96);
+  assert.deepEqual(result.mixed,[result.quadratic]);
+  assert.match(result.emptyError,/没有可绘制的路径/);
+  assert.match(result.coordinateError,/坐标越界/);
 });

@@ -3,6 +3,7 @@
 window.Planner=(()=>{
   const info=el("pathInfo"),play=el("playPath"),scrub=el("scrub");
   let version=0,queued=false,auto=false,pending=false,plan=null,frame=0,start=0,t=0,total=0,points=[],origin="",only=null;
+  let activeDraft=null;
   let live=[],capturing=false,lastPose=null,mini=true,nearWarning="";
   const repaint=()=>window.dispatchEvent(new Event("studioDisplay"));
   const running=()=>!!frame;
@@ -10,6 +11,7 @@ window.Planner=(()=>{
     cancelAnimationFrame(frame);frame=0;play.textContent="▶";play.setAttribute("aria-label","播放离线轨迹");
   }
   function clear(text="未规划"){
+    activeDraft=null;
     version++;live=[];nearWarning="";el("nearArc").hidden=true;auto=false;pending=false;clearTimeout(queued);pause();plan=null;origin="";total=t=0;
     info.textContent=text;info.title="查看分支、投影及规划用时";info.disabled=play.disabled=scrub.disabled=true;scrub.value=0;repaint();
   }
@@ -39,7 +41,7 @@ window.Planner=(()=>{
   }
   const stamp=()=>{const s=sample();return s?JSON.stringify([s.q,s.inputs,s.outputs,multiplier()]):"";};
   function check(){
-    if((plan||pending)&&(busy()||origin!==stamp()))clear("需重新生成");
+    if((plan||pending)&&(busy()||origin!==stamp()||(activeDraft&&!activeDraft())))clear("需重新生成");
     const now=sample()?.pose?.slice(0,3);
     if(!now){capturing=false;lastPose=null;return;}
     if(busy()&&!capturing){live=lastPose?[lastPose]:[];capturing=true;}
@@ -67,19 +69,20 @@ window.Planner=(()=>{
     }
     return "";
   }
-  async function generate(steps=project.steps,onlyId=null,details=false,passive=false){
+  async function generate(steps=project.steps,onlyId=null,details=false,passive=false,draft=null,stillCurrent=null){
     if(!sample()||pendingAction()||busy()||manual.holding())return notify("请在连接稳定且停止运行时预览。",true);
     if(!steps?.length)return notify("流程为空。请插入运动指令或加载示例程序。",true);
-    if(pending&&!passive)return;
+    if(pending&&!passive&&!draft)return;
     if(window.Points.dirty()&&!passive)return notify("点位有待应用的修改。请点「应用」，或按 Esc 取消编辑。",true);
     clear("规划中…");auto=steps===project.steps&&!onlyId;pending=true;only=onlyId;origin=stamp();
+    activeDraft=stillCurrent;
     const token=version,current=project;
     try{
-      const data=payload(steps);
+      const data=draft ? {steps,routes:[draft],override:multiplier()} : payload(steps);
       if(onlyId)data.onlyId=onlyId;
       const result=await request("preview",data,35000);
       if(token!==version||current!==project)return;
-      if(origin!==stamp()||busy())return clear("需重新生成");
+      if(origin!==stamp()||busy()||(stillCurrent&&!stillCurrent()))return clear("需重新生成");
       pending=false;plan=result;
       total=result.paths.reduce((n,p)=>n+p.ms,0);
       play.disabled=scrub.disabled=!total;info.disabled=false;showClock();
@@ -95,6 +98,7 @@ window.Planner=(()=>{
       else if(!passive&&!nearWarning)notify("离线规划 "+result.paths.length+" 段 · 不含等待时间，未检查障碍物");
     }catch(e){
       if(token!==version||current!==project)return;
+      if(stillCurrent&&!stillCurrent())return clear("需重新生成");
       pending=false;info.textContent="规划失败";info.disabled=false;
       if(steps===project.steps)editor.locateError(e);
       info.title=e.message;notify(e.name==="TimeoutError"?"规划超时，请拆分程序后重试。":e.message,true);

@@ -741,7 +741,14 @@ window.addEventListener("pagehide",()=>{
   if(state.owner)fetch("/api/action",{method:"POST",headers,body:JSON.stringify({op:"disconnect"}),keepalive:true}).catch(()=>{});
 });
 let drawingReady=false;
-drawing=Drawing.mount(el("drawing"),{points:()=>project.points,current:poseNow,save:saveRoute,notify});
+drawing=Drawing.mount(el("drawing"),{points:()=>project.points,current:poseNow,save:saveRoute,notify,
+  preview(poses,speed,isCurrent){
+    if(!sample()||busy()||pendingAction()||manual.holding())throw Error("请连接控制器并在停止运行后试算。");
+    const route={id:uid(),poses},ratio=multiplier(),epoch=state.command_epoch;
+    const valid=()=>isCurrent()&&ratio===multiplier()&&epoch===state.command_epoch&&!!sample()&&!busy();
+    return editor.preview([{id:uid(),type:"MOVEPATH",route:route.id,speed}],null,route,valid);
+  }
+});
 editor=createEditor();
 shelf=projectShelf();manual=createManual();changePage("teach");render();poll();
 new ResizeObserver(entries=>document.documentElement.style.setProperty("--head-h",entries[0].target.offsetHeight+"px"))

@@ -2,7 +2,6 @@
   "common": {
     "panel.css": "ba20365c7db45e0721491da4f175cddc9425d78899c39b360f58b4ffae863f01",
     "editor.css": "2033c130f4388ccb877bc615154193bbddcfb717885d5e9b02f9f213636573c4",
-    "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd",
     "projects.js": "88f01148d25153259b64cc0763a009cb3065982a260677c39ab185c866587b73",
     "drive_control.h": "42f33adc2424b6b9652bfa74a60a1853421dc1e6e867f16f6135659c120834ac",
     "panel_bus.cpp": "57b2c32cbac9c2dd92191bf43681863b93c31d7b0948e0c80e245bfceb75285e",
@@ -25,7 +24,8 @@
       "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
       "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
       "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "v1.0 + 等待时间预览 (c59636c)": {
       "panel_server.py": "ad897e9a0bcb9b9cb615e0a1d367ca401691e857b6f848849029c9b203d7aa2e",
@@ -40,7 +40,8 @@
       "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
       "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
       "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "v1.0 + 等待时间预览 + DO8/DO9": {
       "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
@@ -55,7 +56,8 @@
       "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
       "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
       "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "DO8/DO9 + 主站启动排队与反馈恢复": {
       "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
@@ -70,7 +72,8 @@
       "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
       "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
       "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "DO8/DO9 + 主站启动排队与反馈恢复 + J3=-1": {
       "panel_server.py": "b3fa50c0833c072794bf9b26fc7c1cd8a36ea4b9d69e7b93f8bbac5ffe087625",
@@ -85,7 +88,8 @@
       "robot_view.js": "ac81436db8cfe70692c1aeb22ee7a40a16bc1551cbfb08023005402ff97e83af",
       "motion.cpp": "4fa8d1b51c3fe89684f592ed357b052c7ad1a4779f99d0548bfc403141c972f7",
       "motion.h": "c4b866eb400754a3dbff444dc591d2df4ccffbb26fbb701db3854cb157772129",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "DO8/DO9 + J3=-1 + 实验二法兰运动学 v2": {
       "panel_server.py": "fae498b3e8f9ca3f0fe61f121aeee7cb6eaef9247933f9282328e8e72cad90b1",
@@ -100,7 +104,8 @@
       "robot_view.js": "d8504203d7cf13945a84267a32d390a7f02fa1a8b5508daa3b1c22d1b4d5aa66",
       "motion.cpp": "1b15c488d254f441280ca6577d03bfae02fb1152e3e9379520d79339ba8119f9",
       "motion.h": "c140b9a968206ffb7143248bc9bca2ee9953d5b0270a8faa339fd1343febf35e",
-      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7"
+      "drawing.js": "389c7b7936cbb418f22660a8c4e07e45ab287be7f2d71c3c4b33ea97a70699e7",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
     },
     "实验二法兰运动学 v2 + 微动录制与点位导入": {
       "panel_server.py": "fae498b3e8f9ca3f0fe61f121aeee7cb6eaef9247933f9282328e8e72cad90b1",
@@ -115,11 +120,36 @@
       "robot_view.js": "d8504203d7cf13945a84267a32d390a7f02fa1a8b5508daa3b1c22d1b4d5aa66",
       "motion.cpp": "1b15c488d254f441280ca6577d03bfae02fb1152e3e9379520d79339ba8119f9",
       "motion.h": "c140b9a968206ffb7143248bc9bca2ee9953d5b0270a8faa339fd1343febf35e",
-      "drawing.js": "43f7fabd18d059de490c38c19c7b45810e96c9b331cafecac540a87466755ef8"
+      "drawing.js": "43f7fabd18d059de490c38c19c7b45810e96c9b331cafecac540a87466755ef8",
+      "drawing.css": "0038e9b2b1c4c511346c59a28cd10aa5ce80b764f2587a0df61d8d8a7b22b6dd"
+    },
+    "XYZ v3 + 同轴微步 + 汉字与 SVG + 自适应 MovePath": {
+      "panel_server.py": "56cec1e0ff4dc9ede4f005b1e0b911fb09cc7c6718745edad6c7054b1d428ad7",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "569bb8c908030537397b7246ecf257aeae284f67d39871583dc00eedaf0c733c",
+      "panel.js": "edcf83978bd2731c645236df5d8fb9dfbfb293d79bd22dc0c28db30d77b6edc8",
+      "index.html": "a2e3b1032bc2a25ed6c57672a69198f034041344f5c80d0c6c94bf9c6b043b78",
+      "manual.js": "38f63ae58bb8be1cfb9b9dbca769f9e68c6d8e184a3deb7e98aa330ae60e179e",
+      "panel_engine.cpp": "3d0e8dcc72918fd1bbbd956208242d7d4a5ed2f5424b1b4c136dde4bde49b712",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "joint_encoder.h": "169a5ca1f4ae952690d348f85bc46b4c4337fa6d75ae7d74855b976dbe191bad",
+      "robot_view.js": "d8504203d7cf13945a84267a32d390a7f02fa1a8b5508daa3b1c22d1b4d5aa66",
+      "motion.cpp": "b2313bc3d5e060dcf433cbc78dfce22ea93a44edc6cfaaff78107f3897761189",
+      "motion.h": "86d04ef2b4f8e54d53db4cc5c498852b41334abaebbfcbd0b8744c9f7c7dda7d",
+      "drawing.js": "6ac78ce0ed178274b7054e83606c9c07234a4d0fddbe2a7c903b1dc717dd8c6c",
+      "drawing.css": "2a23b83ca39798a07418c2afafb71ebf6a867a52792e5b2825280929b38876bd"
     }
   },
   "legacy_tool_versions": [
     "v1.0 (92f3808)",
     "v1.0 + 等待时间预览 (c59636c)"
-  ]
+  ],
+  "assets": {
+    "XYZ v3 + 同轴微步 + 汉字与 SVG + 自适应 MovePath": {
+      "artwork.js": "7afb196a0af683f257d02031ddeb0c7c660d7c48abde17570a3b33ae2a378c66",
+      "svgpath.js": "6a3181793cf52456efaeb48d2beab2e1e2e9ca04d854b1ca0c30546084068125",
+      "hanzi.json": "f0fa755f1375e8db743b701c09ad374df553bdc3d654e96f164b8f06602c7c18",
+      "ARPHICPL.TXT": "5590533436c70f10f2f524ee61456238c290175c6662fbe1c700b5f038a6d328"
+    }
+  }
 }

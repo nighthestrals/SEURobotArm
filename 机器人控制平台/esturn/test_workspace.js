@@ -17,7 +17,7 @@ const files = {
     "panel.css", "drawing.css", "editor.css", "studio.css", "gyh.css", "workspace.css", "drive.css"
   ],
   "text/javascript; charset=utf-8": [
-    "robot_view.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js",
+    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js",
     "gyh-lines.js", "gyh.js", "studio.js", "points.js", "preview.js", "workspace.js"
   ],
   "image/svg+xml": ["citrus.svg"],

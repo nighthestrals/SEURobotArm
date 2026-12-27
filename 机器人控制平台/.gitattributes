@@ -1,0 +1,3 @@
+# Preserve the upstream font licence byte for byte.
+ARPHICPL.TXT -text -whitespace
+hanzi.json text eol=lf

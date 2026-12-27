@@ -69,10 +69,11 @@ void turnaround(const Frame& start)
 {
     for (double distance : {0.1,1.0,20.0}) {
         Frame current=start;
+        JogReference ref;
         for (int sign : {1,-1}) for (int j=0;j<3;++j) {
             Pose delta{};
             delta[j]=sign*distance;
-            const auto path=plan_motion(current,"JOG",35,{delta},{});
+            const auto path=ref.plan(current,"JOG",35,{delta},{});
             const Vec travel=plant(path.back()).translation()-plant(current).translation();
             require((travel-delta[j]*Vec::Unit(j)).norm()<0.02,"mixed-axis incremental travel");
             current=path.back();
@@ -81,23 +82,44 @@ void turnaround(const Frame& start)
     }
 }
 
+void repeated_steps(const Frame& start)
+{
+    const auto t0=plant(start);
+    for (int axis=0;axis<3;++axis) for (int sign : {-1,1}) {
+        JogReference ref;
+        Frame current=start;
+        for (int k=1;k<=200;++k) {
+            Pose d{};
+            d[axis]=(k<=100?sign:-sign)*0.1;
+            current=ref.plan(current,"JOG",20,{d},{}).back();
+            const auto actual=plant(current);
+            const Vec expected=t0.translation()+Vec::Unit(axis)*(sign*0.1*std::min(k,200-k));
+            require((actual.translation()-expected).norm()<0.02,"repeated step drift");
+            require(AngleAxisd(t0.linear().transpose()*actual.linear()).angle()/deg<0.002,
+                    "repeated step orientation drift");
+        }
+        require(current==start,"direction reversal lost the original encoder frame");
+    }
+}
+
 void wrist_test()
 {
     // J5 is one raw count away from zero. Only a tangential move forces
     // a large wrist swing. At this pose vertical travel must still work.
     const Frame start=raw({{-20,5,85,-5,0.001,0}});
+    JogReference ref;
     for (bool held : {false,true}) {
         int emitted=0;
         bool diagnosed=false;
         try {
             if (held) stream_hold(start,false,1,1,20,[&](const Frame&){return ++emitted<100;});
-            else plan_motion(start,"JOG",20,{{{0,1,0,0,0,0}}},{});
+            else ref.plan(start,"JOG",20,{{{0,1,0,0,0,0}}},{});
         } catch (const std::runtime_error& e) {
             diagnosed=std::string(e.what()).find("J6")!=std::string::npos;
         }
         require(diagnosed && emitted==0,"near-singular wrist turned for tiny Y jog");
     }
-    const auto path=plan_motion(start,"JOG",20,{{{0,0,1,0,0,0}}},{});
+    const auto path=ref.plan(start,"JOG",20,{{{0,0,1,0,0,0}}},{});
     const Vec delta=plant(path.back()).translation()-plant(start).translation();
     require((delta-Vec::UnitZ()).norm()<0.02,"well-conditioned wrist Z move");
     Frame last=start;
@@ -144,7 +166,8 @@ struct Stats {
             Pose jog{};
             travel=10;
             jog[axis]=travel*sign;
-            const auto path=plan_motion(start,"JOG",20,{jog},{});
+            JogReference ref;
+            const auto path=ref.plan(start,"JOG",20,{jog},{});
             for (const Frame& f:path) observe(f);
             require(!path.empty(),"empty jog");
             require(path==plan_motion(start,"MOVELREL",20,{jog},{}),"relative path mismatch");
@@ -191,6 +214,9 @@ int main()
         wrist_test();
         turnaround(work);
         turnaround(cup);
+        repeated_steps(work);
+        repeated_steps(cup);
+        repeated_steps(raw({{33,12,60,72,60,90}}));
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << '\n';

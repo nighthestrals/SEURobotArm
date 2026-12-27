@@ -168,6 +168,54 @@ void line_test(const Frame& start, const Pose& p)
           std::abs(turn.back()[5]-start[5]) > 500000, "full turn or angle unwrapping");
 }
 
+void precision_test(const Frame& start, const Pose& p)
+{
+    for (int axis=0; axis<6; ++axis) for (int sign : {-1,1}) {
+        Pose delta{};
+        delta[axis] = sign*0.1;
+        for (bool joint : {false,true}) {
+            if (!joint && axis >= 3) continue;
+            JogReference ref;
+            Frame f = start;
+            for (int k=1; k<=100; ++k) {
+                f = ref.plan(f,joint ? "JOINT" : "JOG",20,{delta},{}).back();
+                if (joint) {
+                    check(f[axis] == joint_encoder::relative_target(axis,start[axis],k*delta[axis]),
+                          "accumulated joint rounding");
+                } else {
+                    Vec goal = xyz(p);
+                    goal[axis] += k*delta[axis];
+                    check((xyz(feedback_pose(f))-goal).norm()<0.01,"accumulated XYZ rounding");
+                }
+            }
+            ref.plan(f,"MOVEJREL",20,{Pose{}},{});
+            check(ref.axis == -1,"unrelated move retained jog reference");
+        }
+    }
+    for (std::string kind : {"JOINT","JOG","MOVEL","MOVELREL"}) {
+        const double dx = kind.find("MOVEL")==0 ? 12 : 0.1;
+        const Pose goal = kind=="MOVEL" ? shifted(p,dx,0,0) : Pose{{dx,0,0,0,0,0}};
+        for (double speed : {20.,200.,1000.}) {
+            auto frames = run(start,kind,speed,{goal});
+            frames.push_back(frames.back()); // include return to zero velocity
+            Frame last=start, velocity{};
+            for (const Frame& f : frames) {
+                for (int j=0; j<6; ++j) {
+                    const int v = f[j]-last[j];
+                    // 1.093 counts/tick² plus at most two counts of rounding.
+                    check(std::abs(v-velocity[j])<=3,"abrupt velocity change");
+                    velocity[j]=v;
+                }
+                if (kind!="JOINT") {
+                    const Pose q = feedback_pose(f);
+                    check(std::hypot(q[1]-p[1],q[2]-p[2])<0.01,"high speed line deviation");
+                }
+                last=f;
+            }
+        }
+    }
+}
+
 void hold_test(const Frame& start, const Pose& p)
 {
     for (bool joint : {false,true}) for (int axis = 0; axis < 6; ++axis) for (int sign : {-1,1}) {
@@ -254,6 +302,32 @@ void arc_test(const Frame& start, const Pose& p)
     check(nearest < 0.02 && near(feedback_pose(arc.back()),end), "major arc via or end");
 }
 
+void adaptive_test(const Frame& start, const Pose& p)
+{
+    // Measure speed over a spatial window to suppress individual encoder ticks.
+    std::vector<Pose> points;
+    for (int k=1; k<=40; ++k) points.push_back(shifted(p,k*.5,0,0));
+    points.push_back(shifted(p,20,10,0));
+    const Frames path = run(start,"MOVEPATH",40,points);
+    int cruise=0, brake=0, recover=0;
+    for (const Frame& frame : path) {
+        const Vec d = xyz(feedback_pose(frame))-xyz(p);
+        if (d.x()>=9 && d.x()<10) ++cruise;
+        if (d.x()>=19 && d.y()<0.01) ++brake;
+        if (d.y()>0.01 && d.y()<1) ++recover;
+    }
+    check(cruise>=24 && cruise<=28,"straight feed not maintained");
+    check(brake>cruise*1.5 && recover>cruise*1.5,"missing corner lookahead");
+    check(near(feedback_pose(path.back()),points.back()),"adaptive endpoint");
+    check(run(start,"MOVEPATH",20,points).size()>path.size(),"path override");
+    const Pose mid=shifted(p,5,0,0);
+    const Frames reversal=run(start,"MOVEPATH",80,{mid,mid,p});
+    check(near(feedback_pose(reversal.back()),p),"reversal endpoint");
+    check(std::any_of(reversal.begin(),reversal.end(),[&](const Frame& f){
+        return near(feedback_pose(f),mid);
+    }),"missed reversal");
+}
+
 void multipoint_test(const Frame& start, const Pose& p)
 {
     std::vector<Pose> knots{shifted(p,8,6,0),shifted(p,16,0,0),shifted(p,24,6,0)};
@@ -302,9 +376,11 @@ int main()
         j3_direction_test();
         joint_test(start);
         line_test(start,p);
+        precision_test(start,p);
         hold_test(start,p);
         diagnostic_test(start,p);
         arc_test(start,p);
+        adaptive_test(start,p);
         multipoint_test(start,p);
         check(run(start,"MOVEL",30,{p}) == Frames{start}, "same pose");
         check(run(start,"JOINT",30,{Pose{}}) == Frames{start}, "same joints");

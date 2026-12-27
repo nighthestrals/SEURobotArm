@@ -94,6 +94,56 @@ class ControllerTest(unittest.TestCase):
                     self.assertAlmostEqual(end["pose"][i]-sample["pose"][i], delta[i], delta=0.02)
                 sample = end
 
+    def test_jog_rounding_across_manual_commands(self):
+        start = self.enable()
+        step = row("fine", "JOG", speed=20, delta=[0.1, 0, 0, 0, 0, 0])
+        plan = preview(dict(steps=[row("loop", "REPEAT", count=10, body=[step])]), start)
+        for _ in range(10):
+            self.action("run", steps=[step])
+            end = self.result("done")["sample"]["pose"]
+        for i, expected in enumerate(plan["paths"][-1]["xyz"][-1]):
+            self.assertAlmostEqual(end[i], expected, delta=0.001)
+            self.assertAlmostEqual(end[i], start["pose"][i] + (i == 0), delta=0.01)
+
+    def test_partial_jog_preview_and_stop_reset(self):
+        start = self.enable()
+        step = row("tiny", "JOINT", speed=10, delta=[0.0003, 0, 0, 0, 0, 0])
+        self.action("run", steps=[step])
+        first = self.result("done")["sample"]
+        self.assertEqual(first["actual_counts"], start["actual_counts"])
+        self.assertAlmostEqual(first["jog_reference"]["travel"], 0.0003)
+        predicted, = preview({"steps": [step]}, first)["paths"]
+        self.action("run", steps=[step])
+        second = self.result("done")["sample"]
+        self.assertEqual(second["actual_counts"][0], first["actual_counts"][0]-1)
+        for i, x in enumerate(predicted["xyz"][-1]):
+            self.assertAlmostEqual(x, second["xyz"][i], delta=1e-5)
+        self.action("stop")
+        self.wait_for("reference reset", lambda s: not s["stopping"] and "jog_reference" not in s["sample"])
+        self.action("run", steps=[step])
+        self.assertEqual(self.result("done")["sample"]["actual_counts"], second["actual_counts"])
+
+    def test_stop_adaptive_movepath_and_resume_with_new_ticket(self):
+        start = self.enable()
+        route = [[start["pose"][0]+x, start["pose"][1]+y, *start["pose"][2:]]
+                 for x, y in ((12,0), (12,8), (0,8), (0,0))]
+        self.action("run", steps=[row("path", "MOVEPATH", route="p", speed=10),
+                                  set_output("after", 6)], routes=[{"id":"p", "poses":route}])
+        self.wait_for("adaptive path in motion", lambda s: s["sample"]["phase"] == "moving"
+                      and s["sample"]["step"] > 150)
+        self.action("stop")
+        self.result("stopped")
+        halted = self.wait_for("stopped path", lambda s: not s["stopping"] and s["sample"]["phase"] == "idle")
+        before = halted["sample"]["actual_counts"]
+        self.assertNotEqual(before, start["actual_counts"])
+        time.sleep(0.15)
+        self.assertEqual(self.state()["sample"]["actual_counts"], before)
+        self.assertEqual(outputs(self.state()),0)
+        self.action("run", steps=[row("new", "JOG", speed=10, delta=[0,0,1,0,0,0])])
+        end = self.result("done")
+        self.assertEqual(outputs(end),0)
+        self.assertAlmostEqual(end["sample"]["pose"][2], halted["sample"]["pose"][2]+1,delta=0.02)
+
     def test_movement_completes_before_output(self):
         goal = self.enable()["q"][:]
         goal[0] += 6

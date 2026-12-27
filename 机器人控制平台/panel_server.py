@@ -46,9 +46,13 @@ def model_signs():
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"无法读取 {BINARY.name} 运动学版本。{exc}") from exc
     fields = result.stdout.split()
-    if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v2"
+    if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v3"
             or any(s not in (b"-1", b"1") for s in fields[1:])):
         raise SystemExit(f"{BINARY.name} 未匹配新版笛卡尔运动学。请解压完整安装包或重新编译内核。")
+    missing = [name for name in ("artwork.js", "svgpath.js", "hanzi.json", "ARPHICPL.TXT")
+               if not (ROOT / name).is_file()]
+    if missing:
+        raise SystemExit("缺少手绘资源，请完整解压安装包。" + ", ".join(missing))
     return b",".join(fields[1:])
 
 
@@ -80,6 +84,10 @@ def preview(data, sample):
     if not motions:
         return result
     lines = [point_text([sample["q"]])]
+    reference = sample.get("jog_reference")
+    if reference and motions[0][1]["type"] in ("JOG", "JOINT"):
+        origin = " ".join(str(n) for n in reference["origin"])
+        lines.append(f'@ {reference["axis"]} {int(reference["joint"])} {reference["travel"]:.17g} {origin}')
     for _, r in motions:
         values = r["values"]
         lines.append(f"{r['type']} {r['speed']:.17g} {len(values)} " + point_text(values))
@@ -593,6 +601,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/panel.js": ("panel.js", "text/javascript"),
                   "/robot_view.js": ("robot_view.js", "text/javascript"),
                   "/drawing.css": ("drawing.css", "text/css"),
+                  "/artwork.js": ("artwork.js", "text/javascript"),
+                  "/svgpath.js": ("svgpath.js", "text/javascript"),
+                  "/hanzi.json": ("hanzi.json", "application/json"),
+                  "/ARPHICPL.TXT": ("ARPHICPL.TXT", "text/plain"),
                   "/drawing.js": ("drawing.js", "text/javascript"),
                   "/editor.css": ("editor.css", "text/css"),
                   "/projects.js": ("projects.js", "text/javascript"),

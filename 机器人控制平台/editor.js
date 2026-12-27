@@ -527,13 +527,13 @@ function createEditor(){
     }
     view.onchange=draw;draw();return [row(view,part("span","绿色为起点，红色为终点","hint")),canvas];
   }
-  async function preview(steps,onlyId){
+  async function preview(steps,onlyId,draft,stillCurrent){
     const original=project;
     try{
-      const data=payload(steps);
+      const data=draft ? {steps,routes:[draft],override:multiplier()} : payload(steps);
       if(onlyId)data.onlyId=onlyId;
       const result=await request("preview",data,35000);
-      if(original!==project)return;
+      if(original!==project||(stillCurrent&&!stillCurrent()))return;
       const {paths,trace,waitMs,inputWaits,unboundedWaits}=result;
       const ms=paths.reduce((total,p)=>total+p.ms,0);
       const seconds=value=>(value/1000).toFixed(3)+" s";
@@ -544,7 +544,11 @@ function createEditor(){
         ...waits,
         part("p",trace.join("  →  "),"numbers"),
         part("p","按当前关节角和输入值离线计算，未下发运动或 I/O。合计不含等待输入、断点暂停和指令切换时间。实际运行按现场输入重新判断。预览不检查障碍物。","hint"));
-    }catch(e){if(original===project&&steps===project.steps)locateError(e);notify(e.message,true);}
+    }catch(e){
+      if(original!==project||(stillCurrent&&!stillCurrent()))return;
+      if(steps===project.steps)locateError(e);
+      notify(e.message,true);
+    }
   }
   el("preview").onclick=()=>preview(project.steps);
   return {append,render,reset,highlight,preview,location,locateError};

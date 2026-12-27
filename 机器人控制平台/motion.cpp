@@ -35,6 +35,8 @@ constexpr double a2 = 425, a3 = 330, d4 = 191, d5 = 164, d6 = 166.5;
 constexpr std::size_t max_frames = 2000000, max_points = 100000;
 constexpr int max_increment = 73; // panel_bus.cpp, counts per 1 ms cycle
 constexpr double joint_speed = 50.0; // deg/s, below 73 counts/ms after rounding
+// Peak slope of stream_hold's 100 ms smoothstep, in degrees/tick².
+constexpr double joint_accel = 1.5 * joint_speed / (1000 * 100);
 constexpr double max_linear_speed = 6*joint_speed*rad*(a2+a3+d4+d5+d6);
 
 std::string waypoint(std::size_t index, const Pose& point, bool joint)
@@ -193,7 +195,10 @@ std::vector<Frame> joint_plan(const Frame& start, Pose end, bool relative,
     if (encode(end) == start) return {start};
     // Peak derivative of the unit quintic is 15/8. At 50 deg/s even the
     // rounded encoder commands differ by at most 73 counts per tick.
-    const std::size_t n = cycles(1875*length/std::min(speed,joint_speed));
+    // Peak absolute second derivative of the quintic is 10/sqrt(3).
+    const double by_speed = 1875*length/std::min(speed,joint_speed);
+    const double by_accel = std::sqrt((10/std::sqrt(3.0))*length/joint_accel);
+    const std::size_t n = cycles(std::max(by_speed,by_accel));
     std::vector<Frame> frames;
     frames.reserve(n);
     for (std::size_t k = 1; k <= n; ++k) {
@@ -253,6 +258,37 @@ void check_translation(const Pose& last, const Pose& next, double mm)
         throw std::runtime_error("腕部接近奇异位形，沿此方向平移会使 J6 大幅转动。请调整起始姿态再点动。");
 }
 
+// MovePath uses a continuous scalar speed at each knot. A cubic smoothstep
+// from u to v needs 1.5*|v-u|/a seconds, travelling .75*|v²-u²|/a.
+// Plan in mm (or equivalent degrees) and seconds, then sample at 1 kHz.
+struct PathFeed {
+    double length, start, end, peak, rise, fall, duration;
+
+    PathFeed(double l, double v0, double v1, double speed, double accel)
+        : length(l), start(v0), end(v1)
+    {
+        peak = std::min(speed, std::sqrt((v0*v0+v1*v1)/2 + 2*accel*l/3));
+        rise = 1.5*std::max(0.0,peak-start)/accel;
+        fall = 1.5*std::max(0.0,peak-end)/accel;
+        const double cruise = l - (start+peak)*rise/2 - (end+peak)*fall/2;
+        duration = rise + fall + std::max(0.0,cruise)/peak;
+    }
+
+    double ramp(double t, double span, double low) const
+    {
+        const double u = t/span;
+        return t*(low + (peak-low)*u*u*(1-u/2));
+    }
+
+    double fraction(double t) const
+    {
+        const double elapsed = t*duration;
+        if (elapsed < rise) return ramp(elapsed,rise,start)/length;
+        if (duration-elapsed < fall) return 1-ramp(duration-elapsed,fall,end)/length;
+        return ((start+peak)*rise/2 + (elapsed-rise)*peak)/length;
+    }
+};
+
 struct Path {
     const Cancel& cancelled;
     double speed;
@@ -261,6 +297,8 @@ struct Path {
     std::vector<Frame> frames;
     bool base_translation = false;
     double peak = 0;
+    bool isolated = false;
+    double stretch = 1, acceleration = 0;
     std::size_t node = 1, peak_node = 1;
 
     Path(const Frame& start, double rate, const Cancel& cancel)
@@ -271,7 +309,16 @@ struct Path {
     {
         check_cancel(cancelled);
         const Feed feed(length,speed,enter,leave);
-        const std::size_t n = cycles(1000*length/(speed*feed.area), frames.size());
+        sample(1000*length/(speed*feed.area), feed, curve, length);
+    }
+
+    template<class Profile, class Curve>
+    void sample(double ms, const Profile& feed, const Curve& curve, double length=0)
+    {
+        check_cancel(cancelled);
+        const auto nominal = cycles(ms, frames.size());
+        const auto n = cycles(stretch*nominal, frames.size());
+        Pose velocity{};
         double last_u = 0;
         for (std::size_t k = 1; k <= n; ++k) {
             if (k%64 == 0) check_cancel(cancelled);
@@ -281,6 +328,12 @@ struct Path {
             last_u = u;
             const Frame next = encode(current);
             for (int j = 0; j < 6; ++j) {
+                if (isolated) {
+                    const double v = current[j]-previous[j];
+                    acceleration = std::max(acceleration,std::abs(v-velocity[j]));
+                    if (k == n) acceleration = std::max(acceleration,std::abs(v));
+                    velocity[j] = v;
+                }
                 const double step = std::abs(double(next[j])-counts[j]);
                 if (step > peak) {
                     peak = step;
@@ -329,6 +382,43 @@ double corner(const Target& a, const Target& b, const Target& c)
     if (before.norm() < 1e-9 || after.norm() < 1e-9) return 0;
     const double cosine = std::max(0.0, before.normalized().dot(after.normalized()));
     return std::min(1.0, cosine*cosine);
+}
+
+void adaptive_path(Path& path, const std::vector<Target>& nodes)
+{
+    const auto n = nodes.size();
+    if (n < 2) return;
+    // Follow the existing 100 ms nominal ramp at drawing speeds. Cap the
+    // scalar acceleration at high requests; joint-step checks still apply.
+    const double a = std::min(15*path.speed,1000.0);
+    std::vector<double> length(n), velocity(n);
+    for (std::size_t i=1; i<n; ++i) {
+        if (i%64 == 0) check_cancel(path.cancelled);
+        length[i] = distance(nodes[i-1],nodes[i]);
+        if (i+1 == n) continue;
+        const double factor = corner(nodes[i-1],nodes[i],nodes[i+1]);
+        // Adjacent chords estimate local curvature. Keep the angle cap
+        // as well, so lifts, right angles and reversals come to rest.
+        const double chord = std::min(length[i],distance(nodes[i],nodes[i+1]));
+        const double turn = std::sqrt(2*(1-std::sqrt(factor)));
+        velocity[i] = path.speed*factor;
+        if (turn > 1e-6)
+            velocity[i] = std::min(velocity[i],std::sqrt(a*chord/turn));
+    }
+    // Brake before a future corner, then limit recovery from earlier ones.
+    const auto reachable = [a](double v, double d) {
+        return std::sqrt(v*v + (4.0/3)*a*d);
+    };
+    for (std::size_t i=n-1; i>0; --i)
+        velocity[i-1] = std::min(velocity[i-1],reachable(velocity[i],length[i]));
+    for (std::size_t i=1; i<n; ++i) {
+        path.node = i;
+        velocity[i] = std::min(velocity[i],reachable(velocity[i-1],length[i]));
+        const PathFeed feed(length[i],velocity[i-1],velocity[i],path.speed,a);
+        path.sample(1000*feed.duration,feed,[&](double t) {
+            return interpolate(nodes[i-1],nodes[i],t);
+        });
+    }
 }
 
 // Chord-length cubic Hermite interpolation. Keep quaternion signs consistent
@@ -407,6 +497,10 @@ void cartesian(Path& path, const std::string& kind, const std::vector<Target>& n
             return;
         }
     }
+    if (kind == "MOVEPATH") {
+        adaptive_path(path,nodes);
+        return;
+    }
     double enter = 0;
     for (std::size_t i = 1; i < nodes.size(); ++i) {
         path.node = i;
@@ -440,9 +534,11 @@ Frame simulation_start()
     return encode(switch_joint_basis({{-20,5,85,5,-90,0}}));
 }
 
-std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
-                               double speed, const std::vector<Pose>& points,
-                               const Cancel& cancelled)
+// A repeated translation keeps the first raw pose as its unrounded reference.
+// Interpolation and IK always start from the last emitted encoder frame.
+static std::vector<Frame> plan_from(const Frame& start, const std::string& kind,
+                                    double speed, const std::vector<Pose>& points,
+                                    const Cancel& cancelled, const Frame& origin)
 {
     check_cancel(cancelled);
     if (!std::isfinite(speed) || speed <= 0) throw std::invalid_argument("速度必须是有限正数。");
@@ -481,7 +577,8 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
             throw std::invalid_argument(waypoint(i,p,false)+"笛卡尔点动一次只能选择一个分量。");
         if (relative && !translation)
             for (int j = 0; j < 6; ++j) p[j] += initial[j];
-        Target goal = translation ? translate_base(nodes.front(),p) : from_pose(p);
+        Target goal = translation ? translate_base(origin==start ? nodes.front() : forward(degrees(origin)),p)
+                                  : from_pose(p);
         if (goal.q.dot(nodes.back().q) < 0) goal.q.coeffs() *= -1;
         const double length = distance(nodes.back(),goal);
         if (!std::isfinite(length))
@@ -500,9 +597,14 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
         speed = std::min(speed, 6*joint_speed);
     // Each retry regenerates the same geometric path with more time. Never
     // truncate travel or return a prefix when an IK branch is discontinuous.
+    // Shared-speed knots on compound paths cannot be retimed independently.
+    const bool isolated = kind == "MOVEL" || kind == "MOVELREL" || kind == "JOG";
+    double stretch = 1;
     for (int attempt = 0; ; ++attempt) {
         Path path(start,speed,cancelled);
         path.base_translation = translation;
+        path.isolated = isolated;
+        path.stretch = stretch;
         try {
             cartesian(path,kind,nodes,initial,points.front());
         } catch (const std::exception& e) {
@@ -510,14 +612,63 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
             throw std::runtime_error(waypoint(i,points[i],false)+e.what());
         }
         if (path.frames.empty()) return {start};
-        if (path.peak <= max_increment) return std::move(path.frames);
+        if (path.peak <= max_increment && path.acceleration <= joint_accel)
+            return std::move(path.frames);
         if (attempt == 4) {
             const auto i = nodes.size() == 1 ? 0 : source[path.peak_node];
             throw std::runtime_error(waypoint(i,points[i],false)+
                                      "轨迹无法满足相邻周期的关节连续性，请调整路径或起始姿态。");
         }
-        speed *= (max_increment-2)/path.peak;
+        if (isolated) {
+            // Keep the feed shape. Velocity scales as 1/T and acceleration
+            // as 1/T². Regenerate and check every sample again.
+            stretch *= std::max(path.peak/(max_increment-2),
+                                1.05*std::sqrt(path.acceleration/joint_accel));
+        } else {
+            speed *= (max_increment-2)/path.peak;
+        }
     }
+}
+
+std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
+                               double speed, const std::vector<Pose>& points,
+                               const Cancel& cancelled)
+{
+    return plan_from(start,kind,speed,points,cancelled,start);
+}
+
+std::vector<Frame> JogReference::plan(const Frame& start, const std::string& kind,
+                                      double speed, const std::vector<Pose>& points,
+                                      const Cancel& cancelled)
+{
+    const bool is_joint = kind == "JOINT";
+    const int prior = axis;
+    axis = -1; // Failed plans must not advance or retain the reference.
+    if ((is_joint || kind == "JOG") && points.size() == 1) {
+        const Pose& delta = points.front();
+        if (std::count(delta.begin(),delta.end(),0.0) == 5) {
+            const int i = std::find_if(delta.begin(),delta.end(),
+                                       [](double v){return v != 0;}) - delta.begin();
+            // Keep angular JOG's own unwrapped ABC interpolation.
+            if (is_joint || i < 3) {
+                const bool reuse = prior == i && joint == is_joint && start == endpoint;
+                if (!reuse) origin = start;
+                const double total = (reuse ? travel : 0) + delta[i];
+                Pose goal = is_joint ? degrees(origin) : Pose{};
+                goal[i] += total;
+                // Preserve the JOG path, including its fixed quaternion and
+                // wrist-translation check, even when reversing to zero travel.
+                auto frames = plan_from(start,is_joint ? "MOVEJ" : "JOG",
+                                        speed,{goal},cancelled,origin);
+                travel = total;
+                endpoint = frames.back();
+                joint = is_joint;
+                axis = i;
+                return frames;
+            }
+        }
+    }
+    return plan_motion(start,kind,speed,points,cancelled);
 }
 
 void stream_hold(const Frame& start, bool joint, int axis, int sign, double speed,
