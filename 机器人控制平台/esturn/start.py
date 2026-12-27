@@ -74,7 +74,10 @@ def handler(base, legacy_tool=False):
             name, mime = ASSETS[self.path]
             data = (HERE / name).read_bytes()
             if self.path == "/":
-                data = data.replace(b"__PANEL_KEY__", self.server.key.encode())
+                if hasattr(self, "render_index"):
+                    data = self.render_index(data)
+                else:
+                    data = data.replace(b"__PANEL_KEY__", self.server.key.encode())
                 if legacy_tool:
                     # Older controllers interlock DO0/DO1. Keep their buttons on that pair.
                     data = data.replace(b"<html ", b"<html data-legacy-tool ", 1)
@@ -84,10 +87,12 @@ def handler(base, legacy_tool=False):
 
 def main():
     legacy_tool = check()
-    if sys.argv[1:] == ["--check"]:
-        return
     sys.path.insert(0, str(ROOT))
     import panel_server
+    if sys.argv[1:] == ["--check"]:
+        if hasattr(panel_server, "model_signs"):
+            print("面板角到实验二 DH 角的方向系数", panel_server.model_signs().decode("ascii"))
+        return
     # Keep the original argument checks, bind address, POST methods and teardown.
     panel_server.Handler = handler(panel_server.Handler, legacy_tool)
     panel_server.main()

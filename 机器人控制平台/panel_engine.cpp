@@ -276,6 +276,7 @@ private:
 enum class Phase { disabled, enabling, idle, planning, moving, fault };
 struct Snapshot {
     PanelSample sample{};
+    Frame target{};
     Clock::time_point received{};
     Phase phase = Phase::disabled;
     std::uint16_t sent_outputs = 0;
@@ -389,6 +390,12 @@ void publish(const Protocol& protocol, const Snapshot& s)
          << "\",\"ticket\":" << s.ticket << ",\"completed\":" << s.completed
          << ",\"step\":" << s.step << ",\"duration\":" << s.duration << ",\"q\":[";
     for (int i=0;i<6;++i) json << (i ? "," : "") << joint_encoder::degrees(i,sample.actual[i]);
+    // Publish the sampled input and the corresponding planner target together.
+    // These are snapshots at the panel rate, not a 1 kHz drive trace.
+    json << "],\"actual_counts\":[";
+    for (int i=0;i<6;++i) json << (i ? "," : "") << sample.actual[i];
+    json << "],\"target_counts\":[";
+    for (int i=0;i<6;++i) json << (i ? "," : "") << s.target[i];
     json << "],\"pose\":[";
     for (int i=0;i<6;++i) json << (i ? "," : "") << pose[i];
     json << "],\"xyz\":[" << pose[0] << ',' << pose[1] << ',' << pose[2]
@@ -554,7 +561,7 @@ public:
         }
         if (!state_.error) {
             if (!enable_ || !sample.enabled || !was_enabled) {
-                target_ = sample.actual;
+                state_.target = sample.actual;
                 state_.phase = !enable_ ? Phase::disabled : (sample.enabled ? Phase::idle : Phase::enabling);
             } else if (hold_ && (state_.phase == Phase::planning || state_.phase == Phase::moving)) {
                 if (!hold_->closed && state_.received >= hold_->deadline) {
@@ -565,13 +572,13 @@ public:
                     if (state_.phase == Phase::planning && hold_->written >= 32)
                         state_.phase = Phase::moving;
                     if (state_.phase == Phase::moving) {
-                        if (hold_->pop(target_)) ++state_.step;
+                        if (hold_->pop(state_.target)) ++state_.step;
                         else hold_->closed = true; // freeze until the planner reports failure
                     }
                 }
             } else if (state_.phase == Phase::moving) {
                 if (state_.step < path_.size()) {
-                    target_ = path_[state_.step++];
+                    state_.target = path_[state_.step++];
                 } else {
                     // The final target has crossed a bus cycle. No extra waypoint tolerance gate.
                     state_.completed = state_.ticket;
@@ -579,7 +586,7 @@ public:
                 }
             }
         }
-        command.target = target_;
+        command.target = state_.target;
         command.enable = enable_ && !state_.error;
         command.confirm_id = command.enable ? power_ready_id_ : 0;
         command.outputs = sample.io_ready && !state_.error ? outputs_ : 0;
@@ -635,7 +642,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         if (!fresh(state_,Clock::now()) || !state_.sample.enabled || !enable_ || state_.phase != Phase::idle)
             throw std::runtime_error("请等待使能完成和运动空闲。");
-        plan.start = target_;
+        plan.start = state_.target;
         hold_ = plan.hold;
         if (hold_) hold_->deadline = Clock::now()+hold_timeout;
         state_.ticket = plan.ticket;
@@ -683,7 +690,6 @@ private:
     }
     std::mutex mutex_;
     Snapshot state_;
-    Frame target_{};
     bool enable_ = false;
     std::uint64_t power_ticket_ = 0, power_ready_id_ = 0;
     Clock::time_point power_deadline_{};
@@ -1014,6 +1020,12 @@ int main(int argc, char** argv)
     try {
         if (argc == 2 && std::string(argv[1]) == "--tool-mask") {
             std::cout << tool_pair << '\n';
+            return 0;
+        }
+        if (argc == 2 && std::string(argv[1]) == "--kinematics") {
+            std::cout << "lab2-flange-v2";
+            for (double sign : panel_to_dh_signs()) std::cout << ' ' << int(sign);
+            std::cout << '\n';
             return 0;
         }
         if (argc == 2 && std::string(argv[1]) == "--preview") return preview();

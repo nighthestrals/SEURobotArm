@@ -97,7 +97,7 @@ function createManual(){
       el("axes").append(r);
     });
     el("jogHint").textContent=continuous?"按住移动，松开停止":"每次按下移动一个步距";
-    el("precision").textContent=joint?"关节峰值最高 50 °/s。":"A、B、C 对应固定轴 X、Y、Z 的姿态角。";
+    el("precision").textContent=joint?"关节峰值最高 50 °/s。":"XYZ 沿基座轴平移，保持法兰姿态。ABC 为固定轴角。";
     update();
   }
   function presets(){

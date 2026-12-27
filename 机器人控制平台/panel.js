@@ -408,7 +408,7 @@ const poseTiles=initReadings(el("pose"),names),jointTiles=initReadings(el("angle
 function liveRecording(){
   if(!recording||!sample())return;
   const p=poseNow(),prev=recording.at(-1);
-  if(prev&&p.every((x,i)=>Math.abs(x-prev[i]) < (i<3 ? .05 : .03)))return;
+  if(prev&&p.every((x,i)=>x===prev[i]))return;
   if(recording.length<20000)recording.push(p);
   el("recordInfo").textContent=`录制中 · ${recording.length} 个路点 · 采集浏览器收到的位姿`;
   if(recording.length===20000)endRecording();
@@ -463,9 +463,33 @@ el("upload").onchange=async e=>{
     const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,""));
     if(!canEdit()||recording)throw Error("控制状态已改变，请重新导入。");
     if(valid6(raw.joint_angles_deg)){
-      const q=raw.joint_angles_deg;
-      storePoint({name:String(raw.name||"导入点"),q,pose:RobotView.pose(q),source:"课程记录"});
-      changePage("library");notify("已按原始记录的关节角计算法兰位姿。");return;
+      const q=raw.joint_angles_deg.slice(),xyz=raw.flange_position_in_base_mm;
+      let converted=false;
+      if(xyz&&[xyz.x,xyz.y,xyz.z].every(Number.isFinite)){
+        const error=angles=>{
+          const [x,y,z]=RobotView.pose(angles);
+          return Math.hypot(x-xyz.x,y-xyz.y,z-xyz.z);
+        };
+        const flipped=q.slice();
+        flipped[2]*=-1;
+        const originalError=error(q),flippedError=error(flipped);
+        if(flippedError<originalError){
+          dialog("选择导入点的 J3 方向",part("p","按原角度计算，法兰 XYZ 与文件相差 "+
+            originalError.toFixed(4)+" mm。将 J3 改为 "+flipped[2].toFixed(4)+
+            "° 后相差 "+flippedError.toFixed(4)+" mm。只改导入副本。"));
+          const accepted=await new Promise(resolve=>{
+            resolveConfirm=resolve;
+            el("dialogActions").append(btn("取消",closeDialog),
+              btn("保留原角度",()=>closeDialog(true)),
+              btn("转换 J3",()=>{converted=true;closeDialog(true);},"primary"));
+          });
+          if(!accepted)return;
+          if(!canEdit()||recording)throw Error("控制状态已改变，请重新导入。");
+          if(converted)q[2]=flipped[2];
+        }
+      }
+      storePoint({name:String(raw.name||"导入点"),q,pose:RobotView.pose(q),source:converted?"课程记录 · J3 已转换":"课程记录"});
+      changePage("library");notify(converted?"已转换导入点的 J3，原文件未改动。":"已按原始记录的关节角计算法兰位姿。");return;
     }
     const incoming=validate(raw);
     shelf.importProject(incoming);notify("已作为独立工程导入");changePage("flow");

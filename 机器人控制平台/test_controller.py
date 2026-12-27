@@ -7,7 +7,7 @@ Build the platform's controller first, then run:
 import time
 import unittest
 
-from panel_server import Panel, preview
+from panel_server import Panel, model_signs, preview
 
 
 def row(id_, kind, **fields):
@@ -72,6 +72,27 @@ class ControllerTest(unittest.TestCase):
             "enabled idle servo",
             lambda state: state["sample"]["enabled"] and state["sample"]["phase"] == "idle",
         )["sample"]
+
+    def test_jog_preview_and_native_encoder_feedback(self):
+        self.assertEqual(model_signs(), b"1,1,-1,1,1,1")
+        sample = self.enable()
+        self.assertAlmostEqual(sample["q"][2], -85, delta=0.00035)
+        for axis in range(3):
+            for sign in (1, -1):
+                delta = [0]*6
+                delta[axis] = sign*3
+                data = {"steps": [row("jog", "JOG", speed=25, delta=delta)]}
+                predicted, = preview(data, sample)["paths"]
+                self.action("run", **data)
+                end = self.result("done")["sample"]
+                self.assertEqual(len(end["actual_counts"]), 6)
+                self.assertEqual(end["actual_counts"], end["target_counts"])
+                self.assertNotEqual(end["actual_counts"], sample["actual_counts"])
+                for i in range(3):
+                    self.assertAlmostEqual(predicted["xyz"][0][i], sample["pose"][i], delta=1e-5)
+                    self.assertAlmostEqual(predicted["xyz"][-1][i], end["pose"][i], delta=1e-5)
+                    self.assertAlmostEqual(end["pose"][i]-sample["pose"][i], delta[i], delta=0.02)
+                sample = end
 
     def test_movement_completes_before_output(self):
         goal = self.enable()["q"][:]

@@ -39,6 +39,19 @@ def check_tool_mask():
         raise SystemExit(f"{BINARY.name} 与 DO8/DO9 工件互锁不匹配，请使用同版内核或重新编译。")
 
 
+def model_signs():
+    # Never combine a newly installed UI with a pre-fix motion binary.
+    try:
+        result = subprocess.run([str(BINARY), "--kinematics"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SystemExit(f"无法读取 {BINARY.name} 运动学版本。{exc}") from exc
+    fields = result.stdout.split()
+    if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v2"
+            or any(s not in (b"-1", b"1") for s in fields[1:])):
+        raise SystemExit(f"{BINARY.name} 未匹配新版笛卡尔运动学。请解压完整安装包或重新编译内核。")
+    return b",".join(fields[1:])
+
+
 def preview(data, sample):
     """Predict the active branch at the sampled DI. Never talks to the live child."""
     if not sample:
@@ -562,6 +575,10 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(403, {"error":"无效的操作页面。请从本机地址重新打开。"})
         return None
 
+    def render_index(self, data):
+        data = data.replace(b"__PANEL_KEY__", self.server.key.encode())
+        return data.replace(b"<html ", b'<html data-dh-signs="' + self.server.dh_signs + b'" ', 1)
+
     def do_GET(self):
         if not self.allowed():
             return self.respond(403, {"error":"仅允许本机访问。"})
@@ -587,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
         name,mime = assets[self.path]
         content = (ROOT/name).read_bytes()
         if self.path == "/":
-            content = content.replace(b"__PANEL_KEY__",self.server.key.encode())
+            content = self.render_index(content)
         self.respond(200, content, mime+"; charset=utf-8" if mime.startswith("text/") else mime)
 
     def do_POST(self):
@@ -628,10 +645,12 @@ def main():
     if not 0 < args.port <= 65535:
         parser.error("端口范围为 1 至 65535。")
     check_tool_mask()
+    signs = model_signs()
     try:
         server=ThreadingHTTPServer(("127.0.0.1",args.port),Handler)
     except OSError as exc:
         parser.exit(1,f"操作台端口不可用：{exc}\n")
+    server.dh_signs = signs
     server.key=secrets.token_urlsafe(32)
     server.panel=Panel(args.hardware)
     url=f"http://127.0.0.1:{server.server_port}/"

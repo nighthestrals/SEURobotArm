@@ -179,13 +179,13 @@
           </div>
           <div class="draw-field-grid">
             <label class="draw-control">画布宽度（mm）
-              <input class="draw-field-width" type="number" min="1" step="any" value="${defaults.width}" required>
+              <input class="draw-field-width" type="number" min="0" step="any" value="${defaults.width}" required>
             </label>
             <label class="draw-control">画布高度（mm）
-              <input class="draw-field-height" type="number" min="1" step="any" value="${defaults.height}" required>
+              <input class="draw-field-height" type="number" min="0" step="any" value="${defaults.height}" required>
             </label>
             <label class="draw-control">抬笔距离（mm）
-              <input class="draw-field-lift" type="number" min="0.01" step="any" value="${defaults.lift}" required>
+              <input class="draw-field-lift" type="number" min="0" step="any" value="${defaults.lift}" required>
             </label>
             <label class="draw-control">简化容差（mm）
               <input class="draw-field-tolerance" type="number" min="0" step="any" value="${defaults.tolerance}" required aria-describedby="draw-tolerance-note">
@@ -239,7 +239,7 @@
 
     function getNumber(field, label) {
       const value = field.valueAsNumber;
-      if (!Number.isFinite(value) || !field.validity.valid) {
+      if (!Number.isFinite(value) || !field.validity.valid || (field !== fields.tolerance && value <= 0)) {
         throw new Error("请输入有效的" + label + "。");
       }
       return value;
@@ -527,7 +527,6 @@
           throw new Error("请输入路线名称。");
         }
         const speed = getNumber(fields.speed, "路线速度");
-        if (speed <= 0) throw new Error("路线速度须大于 0。");
         api.save({name, poses: route.poses, speed}, addToProgram);
         api.notify(addToProgram ? "手绘路线已保存并插入程序。" : "手绘路线已保存。");
       } catch (error) {

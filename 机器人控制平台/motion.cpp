@@ -8,7 +8,24 @@
 #include <stdexcept>
 #include <utility>
 
+// The lab-2 model is calibrated to raw counts. A manual + button can be
+// reversed independently without changing the physical meaning of a frame.
+Pose panel_to_dh_signs()
+{
+    constexpr int counts_to_dh[] = {-1,-1,1,-1,-1,-1};
+    Pose signs;
+    for (int j=0; j<6; ++j) signs[j] = counts_to_dh[j]*joint_encoder::direction[j];
+    return signs;
+}
+
 namespace {
+Pose switch_joint_basis(Pose q)
+{
+    const auto signs = panel_to_dh_signs();
+    for (int i=0; i<6; ++i) q[i] *= signs[i];
+    return q;
+}
+
 using Vec = Eigen::Vector3d;
 using Quat = Eigen::Quaternion<double, Eigen::DontAlign>;
 using Cancel = std::function<bool()>;
@@ -67,8 +84,9 @@ Frame encode(const Pose& joints)
 
 // Expanded modified DH from the lab 2 General_6S model. In the vertical
 // shoulder plane, the q2 and q4 offsets (-90, +90) cancel in q234.
-Target forward(const Pose& q)
+Target forward(const Pose& panel)
 {
+    const Pose q = switch_joint_basis(panel);
     const double q1 = q[0]*rad, q2 = q[1]*rad - pi/2, q23 = q2 + q[2]*rad;
     const double phi = q23 + q[3]*rad + pi/2, q5 = q[4]*rad, q6 = q[5]*rad;
     const Vec r(std::cos(q1), std::sin(q1), 0), t(-r.y(), r.x(), 0), z = Vec::UnitZ();
@@ -84,6 +102,13 @@ Target forward(const Pose& q)
     return {p, Quat(R).normalized()};
 }
 
+// A translation is in base coordinates, with the original flange rotation.
+// Never extract Euler angles to reconstruct a fixed orientation at B = +/-90.
+Target translate_base(const Target& start, const Pose& delta)
+{
+    return {start.p + Vec(delta[0],delta[1],delta[2]), start.q};
+}
+
 Target from_pose(const Pose& p)
 {
     using Eigen::AngleAxisd;
@@ -94,8 +119,9 @@ Target from_pose(const Pose& p)
 
 // Enumerate shoulder, wrist and elbow branches. Unwrap every angle around
 // the previous solution, including when a joint passes through +/-180 degrees.
-Pose inverse(const Target& goal, const Pose& seed)
+Pose inverse(const Target& goal, const Pose& panel_seed)
 {
+    const Pose seed = switch_joint_basis(panel_seed);
     const Eigen::Matrix3d R = goal.q.toRotationMatrix();
     const Vec w = goal.p - d6*R.col(2);
     const double rho2 = w.x()*w.x() + w.y()*w.y() - d4*d4;
@@ -136,6 +162,7 @@ Pose inverse(const Target& goal, const Pose& seed)
         }
     }
     if (!std::isfinite(best)) throw std::runtime_error("轨迹存在不可达点，无法完成逆解。");
+    result = switch_joint_basis(result);
     const Target check = forward(result);
     if ((check.p-goal.p).norm() > 1e-5 || check.q.angularDistance(goal.q) > 1e-7)
         throw std::runtime_error("逆解未通过正运动学复核。");
@@ -212,12 +239,27 @@ struct Feed {
     }
 };
 
+// When J4 and J6 align, a nearest-branch solution can still spin the
+// wrist while the flange hardly translates. Test the local response, not
+// J5 alone: e.g. Z travel may be perfectly well conditioned at the same pose.
+void check_translation(const Pose& last, const Pose& next, double mm)
+{
+    constexpr double count_arc = d6*rad/joint_encoder::counts_per_degree;
+    const double wrist = std::abs(next[5]-last[5]);
+    // More than a full cycle of J6 travel per encoder-count arc at the flange.
+    // Ignore roundoff at the tiny first/last samples of the velocity ramp.
+    if (wrist > 1e-7 && wrist*count_arc > mm*joint_speed/1000 &&
+        std::min(std::abs(std::sin(last[4]*rad)),std::abs(std::sin(next[4]*rad))) < 0.01)
+        throw std::runtime_error("腕部接近奇异位形，沿此方向平移会使 J6 大幅转动。请调整起始姿态再点动。");
+}
+
 struct Path {
     const Cancel& cancelled;
     double speed;
     Pose previous;
     Frame counts;
     std::vector<Frame> frames;
+    bool base_translation = false;
     double peak = 0;
     std::size_t node = 1, peak_node = 1;
 
@@ -230,10 +272,13 @@ struct Path {
         check_cancel(cancelled);
         const Feed feed(length,speed,enter,leave);
         const std::size_t n = cycles(1000*length/(speed*feed.area), frames.size());
+        double last_u = 0;
         for (std::size_t k = 1; k <= n; ++k) {
             if (k%64 == 0) check_cancel(cancelled);
             const double u = k == n ? 1.0 : feed.fraction(double(k)/n);
             const Pose current = inverse(curve(u), previous);
+            if (base_translation) check_translation(previous,current,(u-last_u)*length);
+            last_u = u;
             const Frame next = encode(current);
             for (int j = 0; j < 6; ++j) {
                 const double step = std::abs(double(next[j])-counts[j]);
@@ -392,7 +437,7 @@ Pose feedback_pose(const Frame& counts)
 
 Frame simulation_start()
 {
-    return encode({{-20,5,85,5,-90,0}});
+    return encode(switch_joint_basis({{-20,5,85,5,-90,0}}));
 }
 
 std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
@@ -421,7 +466,9 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
             throw std::runtime_error(waypoint(0,points.front(),true)+e.what());
         }
     }
-    const Pose initial = feedback_pose(start);
+    const bool relative = kind == "JOG" || kind == "MOVELREL";
+    const bool translation = relative && points[0][3]==0 && points[0][4]==0 && points[0][5]==0;
+    const Pose initial = relative && !translation ? feedback_pose(start) : Pose{};
     std::vector<Target> nodes{forward(degrees(start))};
     // Retain the original row numbers when coincident knots are removed.
     std::vector<std::size_t> source{0};
@@ -430,12 +477,11 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
     for (std::size_t i = 0; i < points.size(); ++i) {
         if (i%64 == 0) check_cancel(cancelled);
         Pose p = points[i];
-        if (kind == "JOG" || kind == "MOVELREL") {
-            if (kind == "JOG" && std::count(p.begin(),p.end(),0.0) < 5)
-                throw std::invalid_argument(waypoint(i,p,false)+"笛卡尔点动一次只能选择一个分量。");
+        if (kind == "JOG" && std::count(p.begin(),p.end(),0.0) < 5)
+            throw std::invalid_argument(waypoint(i,p,false)+"笛卡尔点动一次只能选择一个分量。");
+        if (relative && !translation)
             for (int j = 0; j < 6; ++j) p[j] += initial[j];
-        }
-        Target goal = from_pose(p);
+        Target goal = translation ? translate_base(nodes.front(),p) : from_pose(p);
         if (goal.q.dot(nodes.back().q) < 0) goal.q.coeffs() *= -1;
         const double length = distance(nodes.back(),goal);
         if (!std::isfinite(length))
@@ -456,6 +502,7 @@ std::vector<Frame> plan_motion(const Frame& start, const std::string& kind,
     // truncate travel or return a prefix when an IK branch is discontinuous.
     for (int attempt = 0; ; ++attempt) {
         Path path(start,speed,cancelled);
+        path.base_translation = translation;
         try {
             cartesian(path,kind,nodes,initial,points.front());
         } catch (const std::exception& e) {
@@ -482,7 +529,9 @@ void stream_hold(const Frame& start, bool joint, int axis, int sign, double spee
     // Integrate in unquantized coordinates. Never restart the velocity ramp
     // at a buffer boundary or recompute ABC from rounded encoder samples.
     Pose seed = degrees(start);
-    Pose goal = joint ? seed : feedback_pose(start);
+    const bool translation = !joint && axis < 3;
+    const Target base = forward(seed);
+    Pose goal = joint ? seed : (translation ? Pose{} : feedback_pose(start));
     Frame previous = start;
     const double rate = std::min(speed, joint ? joint_speed :
                                   (axis < 3 ? max_linear_speed : 6*joint_speed))/1000;
@@ -499,7 +548,8 @@ void stream_hold(const Frame& start, bool joint, int axis, int sign, double spee
                 throw std::runtime_error(waypoint(0,goal,joint)+"点动无法保持关节连续性。");
             Pose q;
             try {
-                q = joint ? goal : inverse(from_pose(goal),seed);
+                q = joint ? goal : inverse(translation ? translate_base(base,goal) : from_pose(goal),seed);
+                if (translation) check_translation(seed,q,step);
             } catch (const std::exception& e) {
                 throw std::runtime_error(waypoint(0,goal,joint)+e.what());
             }

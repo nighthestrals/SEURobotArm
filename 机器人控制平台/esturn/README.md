@@ -4,6 +4,8 @@
 
 当前主分支和配套安装包使用 **DO8 吸工件、DO9 放工件**。旧版平台配用本界面时仍按旧内核使用 DO0、DO1。快捷按钮和数字 I/O 页会显示实际编号。切换接线请更新整个平台，并核对旧工程中的 DO 指令和 IF 判断，详见[使用说明](../使用说明.md)。
 
+本次 XYZ 点动修复需要配套的 `lab2-flange-v2` 内核。只更新 ESTURN 目录会继续使用旧平台的运动学。新内核启动时向三维模型提供角度转换系数，模拟起点 J3 约 −85°。旧工程不会自动换算。坐标约定、回放结果和适用范围见[平台说明](../使用说明.md)。
+
 ## 放在哪里
 
 找到**原版能正常运行**的安装目录。完整解压补丁，把整个 `esturn` 文件夹放到 `panel_server.py` 旁。不要把文件夹里的 JS 散拷到外面。已有同名目录就先保留备份，避免两版混用。先从原界面导出当前工程 JSON，按原流程退出并关闭旧服务。
@@ -25,7 +27,7 @@ robot_studio/                 或仓库里的 机器人控制平台/
 
 ## 先离线验证
 
-从包含 `panel_server.py` 的目录执行。Windows 双击 `esturn/start_windows.cmd`，或用 `python -B -X utf8 esturn/start.py --open`。Linux 用下面两行，第一行只检查文件，第二行启动模拟。
+从包含 `panel_server.py` 的目录执行。Windows 双击 `esturn/start_windows.cmd`，或用 `python -B -X utf8 esturn/start.py --open`。Linux 用下面两行，第一行离线检查文件和新版运动学接口，第二行启动模拟。
 
 ```bash
 python3 -B -X utf8 esturn/start.py --check

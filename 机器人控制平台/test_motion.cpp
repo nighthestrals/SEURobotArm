@@ -41,7 +41,7 @@ void check_feedback(const Frame& counts)
     const double d[] = {0,0,0,191,164,166.5}, offset[] = {0,-90,0,90,0,0};
     Eigen::Isometry3d M = Eigen::Isometry3d::Identity();
     for (int i = 0; i < 6; ++i) {
-        const double q = joint_encoder::degrees(i,counts[i])+offset[i];
+        const double q = (i==2 ? -1 : 1)*joint_encoder::degrees(i,counts[i])+offset[i];
         M.translate(a[i]*Vec::UnitX()).rotate(AngleAxisd(alpha[i]*rad,Vec::UnitX()))
          .translate(d[i]*Vec::UnitZ()).rotate(AngleAxisd(q*rad,Vec::UnitZ()));
     }
@@ -78,9 +78,39 @@ void expect_error(const Frame& start, const std::string& kind, double speed,
     throw std::runtime_error("invalid command accepted");
 }
 
+// A fixed encoder reading catches paired sign errors that encode/decode
+// round trips from simulation_start() cannot detect.
+void j3_direction_test()
+{
+    const Frame raw{{103446,-33025,-100000,115031,10123,-166192}};
+    check(std::abs(joint_encoder::degrees(2,raw[2]) + 12.44956921875) < 1e-8,
+          "J3 feedback sign or zero");
+    for (int sign : {-1,1}) {
+        Pose delta{};
+        delta[2] = sign;
+        Frame expected = raw;
+        expected[2] -= sign * 1456; // 1 degree at 19 bits, rounded
+        for (const char* kind : {"JOINT","MOVEJREL"})
+            check(run(raw,kind,10,{delta}).back() == expected,"J3 relative command");
+        Pose goal{};
+        for (int j = 0; j < 6; ++j) goal[j] = joint_encoder::degrees(j,raw[j]) + delta[j];
+        for (const char* kind : {"MOVEJ","PTP"})
+            check(run(raw,kind,10,{goal}).back() == expected,"J3 absolute command");
+        Frame last = raw;
+        int ticks = 0;
+        stream_hold(raw,true,2,sign,10,[&](const Frame& next) {
+            last = next;
+            return ++ticks < 250;
+        });
+        check(sign * (last[2]-raw[2]) < 0,"J3 hold direction");
+        for (int j = 0; j < 6; ++j)
+            if (j != 2) check(last[j] == raw[j],"J3 hold changed another joint");
+    }
+}
+
 void joint_test(const Frame& start)
 {
-    const Pose initial{{-20,5,85,5,-90,0}}, goal{{-25,6,82,5,-80,4}};
+    const Pose initial{{-20,5,-85,5,-90,0}}, goal{{-25,6,-82,5,-80,4}};
     for (int i = 0; i < 6; ++i)
         check(std::abs(joint_encoder::degrees(i,start[i])-initial[i]) < 0.00035, "simulation start");
     const Frames j = run(start,"MOVEJ",20,{goal});
@@ -269,6 +299,7 @@ int main()
         check_feedback(start);
         check_feedback({{0,0,0,0,0,0}});
         check_feedback({{100456,-20112,342777,-85550,120555,552122}});
+        j3_direction_test();
         joint_test(start);
         line_test(start,p);
         hold_test(start,p);

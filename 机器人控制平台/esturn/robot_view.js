@@ -6,6 +6,9 @@
   const origin = [0, 0, 0];
   const isNight = () => document.documentElement.dataset.theme === "dark";
   const axisColors = ["#e64566", "#18a879", "#3971ea"];
+  // Sent by the same engine that computes feedback and trajectory previews.
+  // Older ESTURN backends passed the displayed angles straight to the DH table.
+  const dhSigns = (document.documentElement.dataset.dhSigns || "1,1,1,1,1,1").split(",").map(Number);
   const dh = [
     [0, 0, 0, 0], [-90, 0, 0, -90], [0, 425, 0, 0],
     [0, 330, 191, 90], [90, 0, 164, 0], [-90, 0, 166.5, 0]
@@ -38,8 +41,8 @@
     let current = {p: origin, x: xyz[0], y: xyz[1], z: xyz[2]};
     return dh.map(([alpha, a, d, offset], i) => {
       const C = Math.cos(alpha * radians), S = Math.sin(alpha * radians);
-      const c = Math.cos((angles[i] + offset) * radians);
-      const s = Math.sin((angles[i] + offset) * radians);
+      const theta = (angles[i] * dhSigns[i] + offset) * radians;
+      const c = Math.cos(theta), s = Math.sin(theta);
       const {p, x, y, z} = current;
       const twistedY = add(scale(y, C), scale(z, S));
       const axis = add(scale(y, -S), scale(z, C));

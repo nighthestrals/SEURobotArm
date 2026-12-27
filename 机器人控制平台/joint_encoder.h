@@ -13,7 +13,7 @@ constexpr int resolution_bits = 19;
 constexpr double counts_per_degree = (1 << resolution_bits) / 360.0;
 constexpr double zero_deg[] = {71.030731, -22.974472, -81.114120,
                                80.088272, 8.069458, -114.270859};
-constexpr int direction[] = {-1, -1, 1, -1, -1, -1};
+constexpr int direction[] = {-1, -1, -1, -1, -1, -1};
 
 inline void check_axis(int axis)
 {

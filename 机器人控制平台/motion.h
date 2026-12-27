@@ -8,6 +8,9 @@
 // For MOVEJ, PTP and JOINT the six entries are joint angles in degrees.
 using Pose = std::array<double, 6>;
 
+// Component signs between user joint angles and the geometric DH axes.
+// The mapping is its own inverse. The viewer uses the same coefficients.
+Pose panel_to_dh_signs();
 Pose feedback_pose(const Frame& counts);
 Frame simulation_start();
 
