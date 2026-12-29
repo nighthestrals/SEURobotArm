@@ -6,7 +6,7 @@ window.Workspace=(()=>{
   const load=(key,fallback)=>{try{return JSON.parse(localStorage.getItem("esturn.ws."+key))??fallback;}catch{return fallback;}};
   const store=(key,value)=>{try{localStorage.setItem("esturn.ws."+key,JSON.stringify(value));}catch{}};
   const pref=Object.assign({skin:"light",layout:"standard",density:"normal",mini:false},load("prefs",{}));
-  let sizes=load("panels",{}),active="teach",dock="flow",topic="welcome",failedText="",lastNonInput=null;
+  let sizes=load("panels",{}),active="teach",dock=pageId==="smart"?"smart":"flow",topic="welcome",failedText="",lastNonInput=null;
   const all=()=>pref.layout==="all";
   const visible=id=>all()&&(["teach","library","history"].includes(id)||dock===id&&!sizes.southOff);
   const region=id=>{active=id;};
@@ -38,6 +38,7 @@ window.Workspace=(()=>{
   }
   function panel(k,closed=!sizes[k+"Off"]){
     if(manual.holding()||el("dlg").open)return;
+    if(k==="south"&&closed&&dock==="smart")smart.leave();
     sizes[k+"Off"]=closed;
     if(k==="west"&&closed)el("keyboard").checked=false;
     store("panels",sizes);measure();
@@ -88,7 +89,7 @@ window.Workspace=(()=>{
   el("displayBtn").onclick=showMenu;el("dismissLayout").onclick=hideMenu;
   document.addEventListener("pointerdown",e=>{
     if(!menu.contains(e.target)&&!el("displayBtn").contains(e.target))hideMenu();
-    const n=e.target.closest("#library,.viewport,#flow,#drawing,.jog-card");
+    const n=e.target.closest("#library,.viewport,#flow,#drawing,#smart,.jog-card");
     if(n)region(n.id==="library"||n.classList.contains("viewport")?"points":n.id||"teach");
   },true);
   function paint(){
@@ -104,13 +105,17 @@ window.Workspace=(()=>{
     el("wsMode").textContent=is?"单页全景":"标准";
     if(is){measure();if(dock==="drawing")drawing.refresh();}
     if(!is&&pageId==="drawing")drawing.refresh();
+    if(smart){
+      if((is?dock:pageId)==="smart")smart.refresh();
+      else smart.leave();
+    }
     window.dispatchEvent(new Event("studioDisplay"));
   }
   function layout(name){
     if(manual.holding()||el("dlg").open||enableSession)return;
     if(pref.layout!==name){
       if(root.classList.contains("focusScene"))el("expand").click();
-      if(name==="all")dock=["drawing","io"].includes(pageId)?pageId:"flow";
+      if(name==="all")dock=["drawing","smart","io"].includes(pageId)?pageId:"flow";
       el("keyboard").checked=false;
       pref.layout=name;store("prefs",pref);paint();
       if(!failedText)window.GYH.page(all()?(dock==="flow"?"teach":dock):pageId);
@@ -123,7 +128,7 @@ window.Workspace=(()=>{
   function visit(id){
     if(!all())return changePage(id);
     if(manual.holding())return;
-    if(["flow","drawing","io"].includes(id)){
+    if(["flow","drawing","smart","io"].includes(id)){
       dock=id;panel("south",false);paint();
     }else if(id==="teach")panel("west",false);
     else if(["history","library"].includes(id))showPoints();
@@ -398,6 +403,7 @@ window.Workspace=(()=>{
     if(busy()&&all()&&dock!=="flow"&&!sizes.southOff)el("wsMode").textContent="全景 · 执行";
     else if(!busy()&&all()&&el("wsMode").textContent!=="单页全景")el("wsMode").textContent="单页全景";
   }
+  query('[data-tool="smart"]').hidden=!smart;
   skin(pref.skin);density(pref.density);mini(pref.mini);paint();Points.render();help(topic);navigate(pageId);
   return {all,visible,canJog,captures,visit,navigate,region,showPoints,problem,resolved,locate,arc,help,update};
 })();

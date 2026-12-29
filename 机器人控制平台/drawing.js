@@ -636,5 +636,5 @@
   if (typeof module === "object" && module.exports) {
     module.exports = {xyPlane, threePointPlane, simplifyStroke, smoothStroke, exampleStrokes, mapPoint, buildRoute};
   }
-  if (typeof window !== "undefined") window.Drawing = {mount};
+  if (typeof window !== "undefined") window.Drawing = {mount, xyPlane, threePointPlane, buildRoute};
 })();

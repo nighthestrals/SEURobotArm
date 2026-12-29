@@ -14,10 +14,10 @@ const timeout = 2500;
 const files = {
   "text/html; charset=utf-8": ["index.html"],
   "text/css; charset=utf-8": [
-    "panel.css", "drawing.css", "editor.css", "studio.css", "gyh.css", "workspace.css", "drive.css"
+    "panel.css", "drawing.css", "editor.css", "smart.css", "studio.css", "gyh.css", "workspace.css", "drive.css"
   ],
   "text/javascript; charset=utf-8": [
-    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js",
+    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "smart.js", "editor.js", "projects.js", "manual.js", "panel.js",
     "gyh-lines.js", "gyh.js", "studio.js", "points.js", "preview.js", "workspace.js"
   ],
   "image/svg+xml": ["citrus.svg"],

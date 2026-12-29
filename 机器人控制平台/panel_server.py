@@ -39,6 +39,13 @@ def check_tool_mask():
         raise SystemExit(f"{BINARY.name} 与 DO8/DO9 工件互锁不匹配，请使用同版内核或重新编译。")
 
 
+SMART_ASSETS = {
+    "/smart.css": ("smart.css", "text/css"),
+    **{"/" + name: (name, "text/javascript") for name in
+       ("smart.js", "smart_worker.js", "smart_trace.js", "smart_path.js")},
+}
+
+
 def model_signs():
     # Never combine a newly installed UI with a pre-fix motion binary.
     try:
@@ -49,10 +56,11 @@ def model_signs():
     if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v3"
             or any(s not in (b"-1", b"1") for s in fields[1:])):
         raise SystemExit(f"{BINARY.name} 未匹配新版笛卡尔运动学。请解压完整安装包或重新编译内核。")
-    missing = [name for name in ("artwork.js", "svgpath.js", "hanzi.json", "ARPHICPL.TXT")
-               if not (ROOT / name).is_file()]
+    required = ["artwork.js", "svgpath.js", "hanzi.json", "ARPHICPL.TXT"]
+    required.extend(name for name, _ in SMART_ASSETS.values())
+    missing = [name for name in required if not (ROOT / name).is_file()]
     if missing:
-        raise SystemExit("缺少手绘资源，请完整解压安装包。" + ", ".join(missing))
+        raise SystemExit("缺少绘画资源，请完整解压安装包。" + ", ".join(missing))
     return b",".join(fields[1:])
 
 
@@ -597,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
             if client:
                 self.respond(200, self.server.panel.snapshot(client))
             return
-        assets = {"/": ("index.html", "text/html"), "/panel.css": ("panel.css", "text/css"),
+        assets = {**SMART_ASSETS, "/": ("index.html", "text/html"), "/panel.css": ("panel.css", "text/css"),
                   "/panel.js": ("panel.js", "text/javascript"),
                   "/robot_view.js": ("robot_view.js", "text/javascript"),
                   "/drawing.css": ("drawing.css", "text/css"),

@@ -152,7 +152,7 @@ input[type=number]:focus::-webkit-inner-spin-button,input[type=number]:hover::-w
 .allIn .pose-card{grid-column:3;grid-row:2;padding:0}
 .allIn #library{align-items:stretch;grid-column:5;grid-row:2;display:flex;flex-direction:column;gap:6px;min-height:0}
 .allIn #history{grid-column:5;grid-row:4;grid-template-rows:minmax(0,1fr)}
-.allIn .program-grid,.allIn #drawing,.allIn #io{grid-column:1/4;grid-row:4;min-height:0}
+.allIn .program-grid,.allIn #drawing,.allIn #smart,.allIn #io{grid-column:1/4;grid-row:4;min-height:0}
 .allIn #drawing,.allIn #io{overflow:auto;scrollbar-width:thin}
 .allIn #io{grid-template-columns:repeat(2,minmax(0,1fr))}
 .allIn #io .card{min-height:max-content}
@@ -160,7 +160,7 @@ input[type=number]:focus::-webkit-inner-spin-button,input[type=number]:hover::-w
 .allIn #io .port{padding:5px;display:flex;justify-content:space-between;align-items:center}
 .allIn #io .port b,.allIn #io .port small{font-size:12px}
 .allIn:not([data-dock=flow]) .program-grid,.westOff.allIn .jog-card,.eastOff.allIn #library,.eastOff.allIn #history,
-.southOff.allIn :is(#drawing,#io,.program-grid,#history),.westOff [data-grip=west],.eastOff [data-grip=east],.southOff [data-grip=south]{display:none!important}
+.southOff.allIn :is(#drawing,#smart,#io,.program-grid,#history),.westOff [data-grip=west],.eastOff [data-grip=east],.southOff [data-grip=south]{display:none!important}
 .allIn .grip{display:grid;place-items:center;cursor:col-resize;touch-action:none;grid-row:2;user-select:none}
 .grip[data-grip=west]{grid-column:2}.grip[data-grip=east]{grid-column:4}
 .allIn .grip[data-grip=south]{grid-row:3;grid-column:1/-1;cursor:row-resize}
@@ -442,6 +442,18 @@ input[type=number]:focus::-webkit-inner-spin-button,input[type=number]:hover::-w
 }
 
 /* Keep a complete pen surface beside independently scrollable drawing settings. */
+.allIn #smart{grid-template-columns:minmax(0,1fr) minmax(285px,35%);grid-template-rows:minmax(0,1fr);gap:8px;align-items:stretch}
+.allIn #smart .card{padding:8px;overflow:auto}
+.allIn #smart .title{flex-wrap:wrap;margin-bottom:6px}
+.allIn #smart .art-preview h2{font-size:15px}
+.allIn #smart button{min-height:27px;padding:3px 6px}
+.allIn #smart .art-toolbar{flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.allIn #smart .art-stats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:6px}
+.allIn #smartCanvas{height:clamp(130px,calc(var(--south) - 100px),360px)}
+.allIn #smart #smartEmpty{inset:6px;gap:3px}
+.allIn #smart #smartEmpty svg{width:32px;height:32px;margin:0}
+.allIn .shortDock #smart #smartEmpty svg{display:none}
+.allIn #smart .art-options .art-check{font-size:12px}
 .allIn #drawing{overflow:hidden;grid-template-rows:minmax(0,1fr)}
 .allIn .draw-layout{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(248px,34%);min-height:0;align-items:stretch}
 .allIn .draw-workspace,.allIn .draw-board{min-height:0;display:flex;flex-direction:column}

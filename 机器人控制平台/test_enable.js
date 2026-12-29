@@ -13,9 +13,9 @@ const readyId = 801;
 const commandEpoch = 17;
 const files = {
   "text/html; charset=utf-8": ["index.html"],
-  "text/css; charset=utf-8": ["panel.css", "drawing.css", "editor.css"],
+  "text/css; charset=utf-8": ["panel.css", "drawing.css", "editor.css", "smart.css"],
   "text/javascript; charset=utf-8": [
-    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "editor.js", "projects.js", "manual.js", "panel.js"
+    "robot_view.js", "svgpath.js", "artwork.js", "drawing.js", "smart.js", "editor.js", "projects.js", "manual.js", "panel.js"
   ]
 };
 const stages = {
@@ -129,6 +129,19 @@ async function panel(t, {owner = true, holdFirstConfirm = false} = {}) {
     page, button, state, stage, waitStage, waitButton, waitActions, assertQuiet, bodies, releaseConfirm
   };
 }
+
+test("智能绘画 · 实机模式使用示教平面，不提供模拟纸面或发送动作", async t => {
+  const p = await panel(t);
+  await p.page.locator('nav [data-page="smart"]').click();
+  assert.equal(await p.page.locator("#smartPlane").inputValue(), "point");
+  const virtual = p.page.locator('#smartPlane option[value="virtual"]');
+  assert.ok(await virtual.evaluate(option => option.disabled && option.matches(":disabled")));
+  assert.ok(await p.page.locator("#smartRead").isHidden());
+  await p.page.locator("#smartPlane").selectOption("three");
+  assert.ok(await p.page.locator("#smartDirections").isVisible());
+  assert.ok(await p.page.locator("#smartGenerate").isDisabled());
+  assert.deepEqual(p.bodies(), []);
+});
 
 test("工件快捷键按物理 DO8/DO9 控制，气路仍为 DO4/DO5", async t => {
   const p = await panel(t);

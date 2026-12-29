@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="panel-key" content="__PANEL_KEY__"><title>六轴机器人控制台</title>
-<link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css">
-<script defer src="/robot_view.js"></script><script defer src="/svgpath.js"></script><script defer src="/artwork.js"></script><script defer src="/drawing.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
+<link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/smart.css">
+<script defer src="/robot_view.js"></script><script defer src="/svgpath.js"></script><script defer src="/artwork.js"></script><script defer src="/drawing.js"></script><script defer src="/smart.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
 </head>
 <body>
 <header><div class="wrap head">
@@ -108,6 +108,7 @@
     </div>
   </div>
   <div id="drawing" class="page" hidden></div>
+  <div id="smart" class="page" hidden></div>
   <div id="io" class="page" hidden>
     <section class="card"><div class="title"><h2>数字输出 <span>DO</span></h2><button id="clear" class="danger">全部关闭</button></div><div class="ports" id="outputs"></div>
     <p class="hint">显示最近发送的指令。<span id="workpiecePair">DO8 / DO9</span> 和 DO4 / DO5 分别互锁，换向间隔至少 50 ms。全部关闭同时取消正在执行的程序。</p></section>

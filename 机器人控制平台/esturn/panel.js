@@ -10,7 +10,7 @@ const headers = {"X-Panel-Key": document.querySelector('meta[name="panel-key"]')
 const phases = {disabled:"未使能",enabling:"使能中",idle:"空闲",planning:"规划中",moving:"运动中",fault:"故障"};
 const emptyProject = () => ({version:1, name:"未命名工程", points:[], routes:[], steps:[], routines:[]});
 let project=emptyProject(), state={}, loadedMode="", timer, first=true, pageId="teach";
-let recording=null, sending=0, generation=0, awaitingState=false, lastEvent=0, drawing, editor, manual, shelf;
+let recording=null, sending=0, generation=0, awaitingState=false, lastEvent=0, drawing, smart, editor, manual, shelf;
 const sample = () => state.fresh && !state.closing && state.connected ? state.sample : null;
 const poseNow = () => sample()?.pose?.slice() || null;
 const busy = () => !!state.program?.active;
@@ -383,6 +383,7 @@ function validate(p){
 function changePage(id){
   if(window.Workspace?.all())return window.Workspace.visit(id);
   if(pageId!==id)manual?.cancel();
+  if(pageId==="smart"&&id!=="smart")smart.leave();
   for(const n of document.querySelectorAll(".page"))n.hidden=n.id!==id;
   for(const n of el("nav").children)n.classList.toggle("active",n.dataset.page===id);
   pageId=id;
@@ -391,6 +392,7 @@ function changePage(id){
   if(id==="teach")manual.update();
   window.Workspace?.navigate(id);
   if(id==="drawing")drawing.refresh();
+  if(id==="smart")smart.refresh();
   window.scrollTo(0,0);
 }
 const pages=[
@@ -398,9 +400,10 @@ const pages=[
   ["library","点位与路线","M4 5h12a4 4 0 1 1 0 8H8a3 3 0 1 0 0 6h12M6 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M22 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
   ["flow","流程编程","M3 3h7v6H3zM14 15h7v6h-7zM6 9v9h8m-3-3 3 3-3 3M14 5h6m-3-3v6"],
   ["drawing","手绘路径","M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4M13 21h8"],
+  ["smart","智能绘画","M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7M3 17l5-5 4 4 3-3 5 5M18 2l1.4 4.6L24 8l-4.6 1.4L18 14l-1.4-4.6L12 8l4.6-1.4z"],
   ["io","数字 I/O","M5 3v7m0 4v7M12 3v11m0 4v3M19 3v3m0 4v11M3 10h4v4H3zM10 14h4v4h-4zM17 6h4v4h-4z"],
   ["history","运行记录","M3 12a9 9 0 1 0 3-6L3 9m0-5v5h5m4-2v5l4 2"]
-];
+].filter(([id])=>id!=="smart"||window.SmartDrawing);
 for(const [id,label,d] of pages){
   const n=btn(label,()=>changePage(id));n.dataset.page=id;
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg"),path=document.createElementNS(svg.namespaceURI,"path");
@@ -629,6 +632,7 @@ function routeDialog(existing){
 }
 el("newPoint").onclick=()=>pointDialog();el("newRoute").onclick=()=>routeDialog();el("toDraw").onclick=()=>changePage("drawing");
 function library(){
+  if(!el("smart").hidden)smart?.refresh();
   const list=el("points"),routes=el("routes");
   const pick=el("updatePick"),last=pick.value;
   pick.replaceChildren(...project.points.map(p=>new Option(p.name,p.id)));
@@ -694,6 +698,7 @@ function render(){
   if((pageId==="teach"||window.Workspace?.visible("teach")))manual.update();
   if((pageId==="drawing"||window.Workspace?.visible("drawing")))el("drawing").querySelector(".draw-actions").inert=locked;
   if((pageId==="library"||window.Workspace?.visible("library")))for(const n of el("library").querySelectorAll(".go"))n.disabled=!canMove();
+  if(!el("smart").hidden)smart?.sync();
   if(recording){if(!s)endRecording();else liveRecording();}
   RobotView.render(s?.q||null);
   if((pageId==="io"||window.Workspace?.visible("io"))){
@@ -749,7 +754,19 @@ drawing=Drawing.mount(el("drawing"),{points:()=>project.points,current:poseNow,s
     return editor.preview([{id:uid(),type:"MOVEPATH",route:route.id,speed}],null,route,valid);
   }
 });
+smart=window.SmartDrawing?.mount(el("smart"),{
+  current:poseNow, points:()=>project.points, mode:()=>loadedMode, uid, multiplier,
+  ready:()=>canEdit()&&!recording&&state.owner&&["idle","disabled"].includes(sample()?.phase),
+  dirty:()=>!!window.Points?.dirty(),
+  origin:()=>JSON.stringify([state.command_epoch,sample()?.q,multiplier()]),
+  preview:data=>request("preview",data,35000),
+  publish(data,seconds){
+    shelf.importProject(validate(data));
+    changePage("flow");
+    notify(`已新建绘画工程 · 预检通过 · 预计 ${seconds.toFixed(1)} 秒，尚未运行。`);
+  }
+});
 editor=createEditor();
-shelf=projectShelf();manual=createManual();changePage("teach");render();poll();
+shelf=projectShelf();manual=createManual();changePage(smart&&location.hash==="#smart"?"smart":"teach");render();poll();
 new ResizeObserver(entries=>document.documentElement.style.setProperty("--head-h",entries[0].target.offsetHeight+"px"))
   .observe(document.querySelector("header"));

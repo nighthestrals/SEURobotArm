@@ -138,6 +138,22 @@
       "motion.h": "86d04ef2b4f8e54d53db4cc5c498852b41334abaebbfcbd0b8744c9f7c7dda7d",
       "drawing.js": "6ac78ce0ed178274b7054e83606c9c07234a4d0fddbe2a7c903b1dc717dd8c6c",
       "drawing.css": "2a23b83ca39798a07418c2afafb71ebf6a867a52792e5b2825280929b38876bd"
+    },
+    "XYZ v3 + 同轴微步 + 汉字与 SVG + 自适应 MovePath + 智能绘画": {
+      "panel_server.py": "473fdc558eedfb1e4f650ceb34cac99a8816198f44b36f6378c87c7353d89873",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "569bb8c908030537397b7246ecf257aeae284f67d39871583dc00eedaf0c733c",
+      "panel.js": "19566c99ad6a0626d5ef55df9391341a08ab0c0c9067d5ad47a1f8849d37b786",
+      "index.html": "7932694e8bf6613cbb87de415e1064ca8dadadc8f0fac4edcaaaa1e8c397ca54",
+      "manual.js": "38f63ae58bb8be1cfb9b9dbca769f9e68c6d8e184a3deb7e98aa330ae60e179e",
+      "panel_engine.cpp": "3d0e8dcc72918fd1bbbd956208242d7d4a5ed2f5424b1b4c136dde4bde49b712",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "joint_encoder.h": "169a5ca1f4ae952690d348f85bc46b4c4337fa6d75ae7d74855b976dbe191bad",
+      "robot_view.js": "d8504203d7cf13945a84267a32d390a7f02fa1a8b5508daa3b1c22d1b4d5aa66",
+      "motion.cpp": "b2313bc3d5e060dcf433cbc78dfce22ea93a44edc6cfaaff78107f3897761189",
+      "motion.h": "86d04ef2b4f8e54d53db4cc5c498852b41334abaebbfcbd0b8744c9f7c7dda7d",
+      "drawing.js": "468ae8639cc3552e831c30912609fd408e4dc99d55e16785c1b90c37485fae02",
+      "drawing.css": "2a23b83ca39798a07418c2afafb71ebf6a867a52792e5b2825280929b38876bd"
     }
   },
   "legacy_tool_versions": [
@@ -150,6 +166,17 @@
       "svgpath.js": "6a3181793cf52456efaeb48d2beab2e1e2e9ca04d854b1ca0c30546084068125",
       "hanzi.json": "f0fa755f1375e8db743b701c09ad374df553bdc3d654e96f164b8f06602c7c18",
       "ARPHICPL.TXT": "5590533436c70f10f2f524ee61456238c290175c6662fbe1c700b5f038a6d328"
+    },
+    "XYZ v3 + 同轴微步 + 汉字与 SVG + 自适应 MovePath + 智能绘画": {
+      "artwork.js": "7afb196a0af683f257d02031ddeb0c7c660d7c48abde17570a3b33ae2a378c66",
+      "svgpath.js": "6a3181793cf52456efaeb48d2beab2e1e2e9ca04d854b1ca0c30546084068125",
+      "hanzi.json": "f0fa755f1375e8db743b701c09ad374df553bdc3d654e96f164b8f06602c7c18",
+      "ARPHICPL.TXT": "5590533436c70f10f2f524ee61456238c290175c6662fbe1c700b5f038a6d328",
+      "smart.js": "8289e466e37f803041f81a1d70683d72c36d1cba1891b1070f10ecd7d5bc35b1",
+      "smart.css": "05df359f90e1ea138320400145c3cc32d776092537c8d365ebbbdec3c7852a13",
+      "smart_trace.js": "178d028f877d16365de65cce3791afabff0694c36ef19832d4be4d3994d39127",
+      "smart_path.js": "1bc6abd05ba6fc1acad9dd39deaafc82a35df858d5e159aa9aaa35517369440b",
+      "smart_worker.js": "a417fd403bee40fc206351712b9ad1eb00c8d021450a98f370df7f6cadab336a"
     }
   }
 }
