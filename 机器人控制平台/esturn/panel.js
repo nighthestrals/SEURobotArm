@@ -763,7 +763,12 @@ smart=window.SmartDrawing?.mount(el("smart"),{
   current:poseNow, points:()=>project.points, mode:()=>loadedMode, uid, multiplier,
   ready:()=>canEdit()&&!recording&&state.owner&&["idle","disabled"].includes(sample()?.phase),
   dirty:()=>!!window.Points?.dirty(),
-  origin:()=>JSON.stringify([state.command_epoch,sample()?.q,multiplier()]),
+  origin:()=>{
+    // Match panel_server.preview: the planned start is the last command,
+    // not the measured angles, which can jitter by one count at rest.
+    const s=sample();
+    return JSON.stringify([state.command_epoch,loadedKey,s?.target_counts??s?.q,multiplier()]);
+  },
   preview:data=>request("preview",data,35000),
   publish(data,seconds){
     shelf.importProject(validate(data));

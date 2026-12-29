@@ -410,14 +410,18 @@ window.SmartDrawing = (() => {
       program.steps.push({id:api.uid(),type:"MOVEPATH",route:program.routes[0].id,speed:route.speed});
       checking = true;
       sync();
-      status("正在从当前关节位置检查整条轨迹…");
+      status("正在从规划起点检查整条轨迹…");
       try {
         const result = await api.preview({...program, override});
         if (version !== revision) return;
-        if (!api.ready() || api.dirty() || api.origin() !== origin ||
-            result.paths.length !== 1 || !result.paths[0].ms)
-          throw Error("起点状态或倍率已变化，请重新预检。");
-        api.publish(program,result.paths[0].ms/1000);
+        if (!api.ready()) throw Error("控制状态已变化，请在控制页空闲时重新预检。");
+        if (api.dirty()) throw Error("点表有未应用的修改，请先应用或取消再预检。");
+        if (api.multiplier() !== override) throw Error("速度倍率已变化，请重新预检。");
+        if (api.origin() !== origin) throw Error("规划起点或控制会话已变化，请重新预检。");
+        const paths = result?.paths;
+        if (!Array.isArray(paths) || paths.length !== 1 || !Number.isFinite(paths[0]?.ms) || paths[0].ms <= 0)
+          throw Error("未获得有效的绘画轨迹和用时，请检查预览结果。");
+        api.publish(program,paths[0].ms/1000);
       } catch (e) {
         if (version === revision) status("预检失败 · "+e.message,true);
       } finally {

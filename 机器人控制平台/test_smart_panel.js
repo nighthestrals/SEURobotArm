@@ -66,6 +66,48 @@ async function preview(page, trigger) {
   return {payload: response.request().postDataJSON(), path: result.paths[0]};
 }
 
+// Hold the real C++ preview until the browser receives a changed frame. Keep
+// polling the simulator so its control lease stays active throughout the test.
+async function preflightWithUpdate(page, change) {
+  const initial = await page.evaluate(() => structuredClone(state.sample));
+  let inject = false;
+  const onState = async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (inject) {
+      if (change === "target") data.sample.target_counts[1]++;
+      else {
+        data.sample.actual_counts[1]++;
+        data.sample.q[1] -= 360 / 524288;
+      }
+    }
+    await route.fulfill({response, json:data});
+  };
+  await page.route("**/api/state", onState);
+  await page.route("**/api/preview", async route => {
+    const response = await route.fetch();
+    inject = true;
+    await page.waitForFunction(({initial,change}) => {
+      const s = sample();
+      return change === "target"
+        ? s.target_counts[1] === initial.target_counts[1]+1 && s.q[1] === initial.q[1]
+        : s.target_counts[1] === initial.target_counts[1] && s.q[1] !== initial.q[1];
+    }, {initial,change});
+    await route.fulfill({response});
+  }, {times:1});
+  try {
+    const reply = await preview(page, "#smartGenerate");
+    await page.waitForFunction(() => el("smartStatus").classList.contains("error") || pageId==="flow");
+    const error = await page.locator("#smartStatus.error").count() > 0;
+    assert.equal(error, change==="target", "preflight during " + change + " change");
+    return reply;
+  } finally {
+    await page.unroute("**/api/state", onState);
+    await page.waitForFunction(s => sample()?.q[1] === s.q[1] &&
+      sample()?.target_counts[1] === s.target_counts[1], initial);
+  }
+}
+
 function verifyLifts(poses) {
   const high = poses[0][2];
   const low = high - 3;
@@ -174,7 +216,11 @@ for (const entry of ["panel_server.py", "esturn/start.py"]) {
     await page.locator("#smartStatus.error", {hasText: "预检失败"}).waitFor();
     assert.ok(await page.locator("#flow").isHidden());
     await page.locator("#smartLift").fill("3");
-    const generated = await preview(page, "#smartGenerate");
+    await preflightWithUpdate(page, "target");
+    assert.match(await page.locator("#smartStatus").innerText(), /规划起点/);
+    assert.deepEqual(await page.evaluate(() => project), original);
+    assert.ok(await page.locator("#flow").isHidden());
+    const generated = await preflightWithUpdate(page, "feedback");
     await page.locator("#flow").waitFor();
     const projects = await page.evaluate(() => JSON.parse(localStorage.getItem("arm-studio.v12.simulate")).entries);
     assert.deepEqual(projects[0].data, original, "绘画不能覆盖原工程");
@@ -258,7 +304,7 @@ test("ESTURN · SEU 示例、过期预检、全景与示教平面、模拟回放
     await page.locator('[data-tool="smart"]').click();
     await page.locator("#smartSpeed").fill("25");
     await stale(() => page.locator("#override").press("ArrowLeft"));
-    await page.locator("#smartStatus.error").waitFor();
+    await page.locator("#smartStatus.error", {hasText: "速度倍率已变化"}).waitFor();
     await page.locator("#override").press("End");
 
     // Derive a small tilted sheet from the current pose. Edit its centre like
