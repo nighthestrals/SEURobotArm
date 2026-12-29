@@ -39,7 +39,7 @@ window.Planner=(()=>{
       queued=setTimeout(()=>{if(auto&&sample()&&!busy()&&!pendingAction()&&!manual.holding())generate(project.steps,null,false,true);else clear();},480);
     }else if(renew)clear();
   }
-  const stamp=()=>{const s=sample();return s?JSON.stringify([s.q,s.inputs,s.outputs,multiplier()]):"";};
+  const stamp=()=>{const s=sample();return s?JSON.stringify([state.command_epoch,state.calibration,s.target_counts||s.q,s.jog_reference,s.inputs,s.outputs,multiplier()]):"";};
   function check(){
     if((plan||pending)&&(busy()||origin!==stamp()||(activeDraft&&!activeDraft())))clear("需重新生成");
     const now=sample()?.pose?.slice(0,3);

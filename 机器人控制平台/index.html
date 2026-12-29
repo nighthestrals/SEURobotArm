@@ -4,7 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="panel-key" content="__PANEL_KEY__"><title>六轴机器人控制台</title>
 <link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/drawing.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/smart.css">
-<script defer src="/robot_view.js"></script><script defer src="/svgpath.js"></script><script defer src="/artwork.js"></script><script defer src="/drawing.js"></script><script defer src="/smart.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/panel.js"></script>
+<script defer src="/robot_view.js"></script><script defer src="/svgpath.js"></script><script defer src="/artwork.js"></script><script defer src="/drawing.js"></script><script defer src="/smart.js"></script><script defer src="/editor.js"></script><script defer src="/projects.js"></script><script defer src="/manual.js"></script><script defer src="/calibration.js"></script><script defer src="/panel.js"></script>
+<link rel="stylesheet" href="/calibration.css">
 </head>
 <body>
 <header><div class="wrap head">
@@ -61,7 +62,7 @@
   <div id="teach" class="page">
     <div class="teach-grid">
       <section class="card pose-card">
-        <div class="title"><h2>实时姿态</h2><span id="age" class="hint"></span></div>
+        <div class="title"><h2>实时姿态</h2><span id="age" class="hint"></span><button id="calibration" type="button" hidden>离线标定</button></div>
         <div class="viewport"><canvas id="robot" tabindex="0" aria-label="六轴模型，可拖动旋转、滚轮缩放"></canvas>
           <div class="viewlabel">基座坐标系 · 法兰</div><div class="viewfooter"><span>拖动旋转 · 滚轮缩放</span><button id="viewReset">复位视角</button></div></div>
         <div class="coords" id="pose"></div>

@@ -31,7 +31,7 @@ function projectShelf() {
         }
         book=stored;project=active().data;
       }else{
-        const legacy=localStorage.getItem("arm-studio.v1."+state.mode);
+        const legacy=state.calibration ? null : localStorage.getItem("arm-studio.v1."+state.mode);
         project=legacy?validate(JSON.parse(legacy)):emptyProject();
         const item=entry(project);
         book={revision:0,active:item.id,entries:[item]};

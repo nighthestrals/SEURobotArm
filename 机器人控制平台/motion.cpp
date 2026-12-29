@@ -75,7 +75,7 @@ Frame encode(const Pose& joints)
     Frame result;
     for (int i = 0; i < 6; ++i) {
         const double c = std::round((joints[i] * joint_encoder::direction[i] +
-                                     joint_encoder::zero_deg[i]) * joint_encoder::counts_per_degree);
+                                     joint_encoder::zero_deg()[i]) * joint_encoder::counts_per_degree);
         if (!std::isfinite(c) || c < std::numeric_limits<int>::min() ||
             c > std::numeric_limits<int>::max())
             throw std::out_of_range("目标超出编码器计数范围。");

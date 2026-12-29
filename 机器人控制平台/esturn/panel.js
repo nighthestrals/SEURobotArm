@@ -9,7 +9,7 @@ const headers = {"X-Panel-Key": document.querySelector('meta[name="panel-key"]')
   "X-Panel-Client": uid(), "Content-Type":"application/json"};
 const phases = {disabled:"未使能",enabling:"使能中",idle:"空闲",planning:"规划中",moving:"运动中",fault:"故障"};
 const emptyProject = () => ({version:1, name:"未命名工程", points:[], routes:[], steps:[], routines:[]});
-let project=emptyProject(), state={}, loadedMode="", timer, first=true, pageId="teach";
+let project=emptyProject(), state={}, loadedMode="", loadedKey="", timer, first=true, pageId="teach";
 let recording=null, sending=0, generation=0, awaitingState=false, lastEvent=0, drawing, smart, editor, manual, shelf;
 const sample = () => state.fresh && !state.closing && state.connected ? state.sample : null;
 const poseNow = () => sample()?.pose?.slice() || null;
@@ -507,7 +507,7 @@ el("upload").onchange=async e=>{
       changePage("library");notify(converted?"已转换导入点的 J3，原文件未改动。":"已按原始记录的关节角计算法兰位姿。");return;
     }
     const incoming=validate(raw);
-    shelf.importProject(incoming);notify("已作为独立工程导入");changePage("flow");
+    shelf.importProject(incoming);notify(state.mode==="hardware"?"已导入独立工程。点位没有按本机零点转换，请重新核对。":"已作为独立工程导入");changePage("flow");
   }catch(err){notify("导入失败 · "+err.message,true);}
   finally {e.target.value="";}
 };
@@ -667,6 +667,7 @@ function render(){
   el("connect").textContent=state.connected?(state.owner?(state.linking?"取消连接":"断开"):"只读"):"连接";
   el("connect").disabled=!state.mode||!!state.closing||!!(state.connected&&!owner);
   renderDrive(s,owner);
+  if (window.Calibration) Calibration.render(s);
   el("stop").disabled=!owner;
   el("clear").disabled=!owner||!!state.linking;
   const locked=!canEdit();
@@ -729,8 +730,12 @@ async function poll(){
     const current=await request("state",null,1800);
     if(before!==generation)return;
     state=current;awaitingState=false;
-    if(loadedMode!==state.mode){
-      loadedMode=state.mode;shelf.load(loadedMode);manual.load(loadedMode);
+    const profile=state.calibration;
+    const key=profile ? state.mode+".cal."+JSON.stringify([profile.station,profile.zero_deg]) : state.mode;
+    if(loadedKey!==key){
+      loadedMode=state.mode;
+      shelf.load(key);manual.load(key);
+      loadedKey=key;
     }
     shelf.reconcile();
     if(first){

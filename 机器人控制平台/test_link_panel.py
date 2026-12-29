@@ -36,7 +36,9 @@ class HardwareLinkTest(unittest.TestCase):
             panel_server, "time", SimpleNamespace(monotonic=lambda: self.now),
         ))
 
-        self.panel = panel_server.Panel(True)
+        self.profile = panel_server.calibration.Profile(
+            "测试工位", (-10.25,22.5,-80.75,110.,32.5,89.), (), "测试表", hardware=True)
+        self.panel = panel_server.Panel(True, self.profile)
         self.addCleanup(self.close_panel)
 
     def close_panel(self):
@@ -101,7 +103,7 @@ class HardwareLinkTest(unittest.TestCase):
         self.finish_preparation()
         self.prepare.assert_called_once()
         self.popen.assert_called_once()
-        self.assertIn("--hardware", self.popen.call_args.args[0])
+        self.assertEqual(self.popen.call_args.args[0][1:], ["--hardware", *self.profile.args()])
 
     def test_disconnect_cancels_port_preparation(self):
         self.begin_preparation()

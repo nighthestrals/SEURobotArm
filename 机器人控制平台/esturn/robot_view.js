@@ -149,6 +149,17 @@
     }
   }
 
+  // The DH frame is at the far end of a wrist link. Put its label on
+  // the rotary seam instead, with a witness mark on the rotating side.
+  function wristSeam(mesh, {p,x,z}, offset, radius) {
+    const center = along(p, z, -offset);
+    cylinder(mesh, along(center,z,-5), along(center,z,5), radius+1, seam, x);
+    cylinder(mesh, along(center,z,4), along(center,z,7), radius+1.5, insert, x);
+    const mark = along(center, x, radius);
+    cylinder(mesh, along(mark,z,7), along(mark,z,24), 3, accent, x, 8);
+    return center;
+  }
+
   function armScene(angles) {
     const mesh = [];
     if (!angles) return {mesh: new Float32Array(0), markers: [], flange: null};
@@ -191,7 +202,8 @@
     cylinder(mesh, end(0), end(.4), 18, seam, j6.x);
     cylinder(mesh, end(.4), end(.7), 11, insert, j6.x);
     boltCircle(mesh, end(.3), j6.x, j6.y, j6.z, 26, 4, 3);
-    const markers = [along(column, j1.z, 12), shoulder, outerElbow, j4.p, j5.p, end(-23)];
+    const markers = [along(column, j1.z, 12), shoulder, outerElbow,
+      wristSeam(mesh, j4, 82, 44), wristSeam(mesh, j5, 82, 42), wristSeam(mesh, j6, 72, 39)];
     return {mesh: new Float32Array(mesh), markers, flange: j6};
   }
 
@@ -426,7 +438,8 @@
   }
 
   const labelSpots = [
-    [-32, 12], [32, 10], [-28, -18], [28, -16], [37, 20], [-39, -22], [0, -26], [0, 28]
+    [-32, 12], [32, 10], [-28, -18], [28, -16], [37, 20], [-39, -22], [0, -26], [0, 28],
+    [-48, 0], [48, 0], [-30, 36], [30, 36], [-30, -36], [30, -36]
   ];
   function drawGuide(g, view, scene, width, height) {
     g.lineCap = "round";

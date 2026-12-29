@@ -403,7 +403,7 @@ void publish(const Protocol& protocol, const Snapshot& s)
          << "],\"outputs\":" << unsigned(sample.outputs) << ",\"inputs\":";
     if (sample.io_ready) json << unsigned(sample.inputs);
     else json << "null";
-    if (s.jog.axis >= 0 && sample.actual == s.jog.endpoint) {
+    if (s.jog.axis >= 0 && s.target == s.jog.endpoint) {
         json << ",\"jog_reference\":{\"axis\":" << s.jog.axis << ",\"joint\":" << s.jog.joint
              << ",\"travel\":" << std::defaultfloat << std::setprecision(17) << s.jog.travel
              << std::fixed << std::setprecision(7) << ",\"origin\":[";
@@ -819,10 +819,10 @@ private:
 };
 #endif
 
-void simulate(const PanelTick& tick, const std::atomic<bool>& stop)
+void simulate(const PanelTick& tick, const std::atomic<bool>& stop, const Frame* replay)
 {
     PanelSample sample{};
-    sample.actual = simulation_start();
+    sample.actual = replay ? *replay : simulation_start();
     sample.io_ready = true;
     PanelCommand command{};
     command.target = sample.actual;
@@ -922,7 +922,7 @@ bool process(const std::vector<Command>& commands, Controller& controller, Plann
     return true;
 }
 
-int run(bool hardware, const Protocol& protocol)
+int run(bool hardware, const Protocol& protocol, const Frame* replay)
 {
     Controller controller;
     Planner planner;
@@ -939,10 +939,10 @@ int run(bool hardware, const Protocol& protocol)
             };
 #ifndef PANEL_SIM_ONLY
             if (hardware) run_panel_bus(tick, stop, trace);
-            else simulate(tick, stop);
+            else simulate(tick, stop, replay);
 #else
             (void)hardware;
-            simulate(tick, stop);
+            simulate(tick, stop, replay);
 #endif
         } catch (...) { bus_error = std::current_exception(); }
         ended.store(true);
@@ -1000,10 +1000,18 @@ int run(bool hardware, const Protocol& protocol)
 // Each line represents one complete instruction and starts at the previous endpoint.
 int preview() {
     Frame start{};
-    for (int j=0; j<6; ++j) {
-        double q;
-        if (!(std::cin >> q)) throw std::runtime_error("缺少预览起始角。");
-        start[j] = joint_encoder::relative_target(j,0,q-joint_encoder::degrees(j,0));
+    // Use the same raw target as Controller::reserve. Older clients supply
+    // six panel angles and have no encoder snapshot.
+    if ((std::cin >> std::ws).peek() == '#') {
+        std::cin.get();
+        for (int& value : start)
+            if (!(std::cin >> value)) throw std::runtime_error("预览起始计数不完整。");
+    } else {
+        for (int j=0; j<6; ++j) {
+            double q;
+            if (!(std::cin >> q)) throw std::runtime_error("缺少预览起始角。");
+            start[j] = joint_encoder::relative_target(j,0,q-joint_encoder::degrees(j,0));
+        }
     }
     JogReference jog;
     // Optional completed reference from this panel's own feedback, never
@@ -1046,6 +1054,58 @@ int preview() {
     }
     return 0;
 }
+
+template<class T>
+void read_vector(T& result, int& next, int argc, char** argv)
+{
+    for (auto& v : result) {
+        if (next >= argc) throw std::invalid_argument("需要六轴参数。");
+        std::istringstream field(argv[next++]);
+        if (!(field >> v) || !field.eof()) throw std::invalid_argument("六轴参数格式错误。");
+    }
+}
+
+template<class T>
+void print_vector(const T& values)
+{
+    std::cout << '[';
+    for (std::size_t j=0; j<values.size(); ++j) std::cout << (j ? "," : "") << values[j];
+    std::cout << ']';
+}
+
+// Every direction starts at the same raw frame. Report a local IK
+// failure independently, so it cannot mask other reachable directions.
+int probe()
+{
+    Frame start{};
+    for (int& v : start)
+        if (!(std::cin >> v)) throw std::invalid_argument("需要六轴原始计数。");
+    Pose q{};
+    for (int j=0; j<6; ++j) q[j] = joint_encoder::degrees(j,start[j]);
+    std::cout << std::setprecision(17) << "{\"zero_deg\":";
+    print_vector(joint_encoder::zero_deg());
+    std::cout << ",\"q\":";
+    print_vector(q);
+    std::cout << ",\"pose\":";
+    print_vector(feedback_pose(start));
+    std::cout << "}\n";
+    int axis;
+    while (std::cin >> axis) {
+        Pose delta{};
+        if (axis<0 || axis>2 || !(std::cin >> delta[axis]) || !std::isfinite(delta[axis]))
+            throw std::invalid_argument("离线点动参数错误。");
+        try {
+            const auto path = plan_motion(start, "JOG", 20, {delta}, {});
+            if (path.empty()) throw std::runtime_error("离线点动没有生成轨迹。");
+            print_vector(path.back());
+        } catch (const std::runtime_error& error) {
+            std::cout << json_string(error.what());
+        }
+        std::cout << '\n';
+    }
+    if (!std::cin.eof()) throw std::invalid_argument("离线点动输入无效。");
+    return 0;
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -1056,18 +1116,44 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 2 && std::string(argv[1]) == "--kinematics") {
-            std::cout << "lab2-flange-v3";
+            std::cout << "lab2-flange-v5";
             for (double sign : panel_to_dh_signs()) std::cout << ' ' << int(sign);
             std::cout << '\n';
             return 0;
         }
-        if (argc == 2 && std::string(argv[1]) == "--preview") return preview();
+        // Freeze calibration before starting any worker or opening the bus.
+        // Only the simulator accepts a fabricated initial encoder frame.
+        const std::string mode = argc > 1 ? argv[1] : "";
+        const bool hardware = mode == "--hardware";
+        Frame start{};
+        const Frame* replay = nullptr;
+        if (hardware || mode == "--simulate" || mode == "--preview" || mode == "--probe") {
+            int next = 2;
+            if (next < argc && std::string(argv[next]) == "--zero-deg") {
+                ++next;
+                joint_encoder::Zeros zeros{};
+                read_vector(zeros, next, argc, argv);
+                for (double z : zeros)
+                    if (!std::isfinite(z) || std::abs(z * joint_encoder::counts_per_degree) > INT32_MAX)
+                        throw std::invalid_argument("编码器零点超出计数表示范围。");
+                joint_encoder::zero_deg() = zeros;
+            } else if (hardware) {
+                throw std::invalid_argument("实机必须由控制台传入本机六轴零点。");
+            }
+            if (mode == "--simulate" && next < argc && std::string(argv[next]) == "--start-counts") {
+                ++next;
+                read_vector(start, next, argc, argv);
+                replay = &start;
+            }
+            if (next != argc) throw std::invalid_argument("内核启动参数不完整或多余。");
+            if (mode == "--preview") return preview();
+            if (mode == "--probe") return probe();
+        }
         install_signals();
         const Protocol protocol;
         try {
-            const bool hardware = argc == 2 && std::string(argv[1]) == "--hardware";
-            if (argc != 2 || (!hardware && std::string(argv[1]) != "--simulate")) {
-                protocol.event(true, "用法：panel_engine --simulate | --hardware");
+            if (!hardware && mode != "--simulate") {
+                protocol.event(true, "用法：panel_engine --simulate | --hardware --zero-deg Z1 ... Z6");
                 return 2;
             }
 #ifdef PANEL_SIM_ONLY
@@ -1076,7 +1162,7 @@ int main(int argc, char** argv)
                 return 2;
             }
 #endif
-            return run(hardware, protocol);
+            return run(hardware, protocol, replay);
         } catch (const std::exception& error) {
             protocol.event(true, error.what());
         }

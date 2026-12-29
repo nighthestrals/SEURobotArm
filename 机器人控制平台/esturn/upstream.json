@@ -154,6 +154,23 @@
       "motion.h": "86d04ef2b4f8e54d53db4cc5c498852b41334abaebbfcbd0b8744c9f7c7dda7d",
       "drawing.js": "468ae8639cc3552e831c30912609fd408e4dc99d55e16785c1b90c37485fae02",
       "drawing.css": "2a23b83ca39798a07418c2afafb71ebf6a867a52792e5b2825280929b38876bd"
+    },
+    "XYZ v5 + 工位零点与计数回放": {
+      "panel_server.py": "fbe2b6b6d59450111e7b8e03bb4c9cafd41604e11ae0720f91149534b7e1d47d",
+      "program.py": "823435f579cdbb0095b507701d9a0bb79b9b8e3b6a1764f63da0e9221ae7f75e",
+      "editor.js": "569bb8c908030537397b7246ecf257aeae284f67d39871583dc00eedaf0c733c",
+      "panel.js": "018d8df871ff4ff2055408c3bcc078ec0dbfaa2621f2916f23136cbeb549e9b1",
+      "index.html": "1d114b13d98f07c945613da2b824402e33d1c69d096b4abf94906835e2a43991",
+      "manual.js": "38f63ae58bb8be1cfb9b9dbca769f9e68c6d8e184a3deb7e98aa330ae60e179e",
+      "panel_engine.cpp": "39c8600129ef14f1437bc32cf7869de7880fd656f48785c2fed6f6af31cfe8d3",
+      "ethercat_link.py": "11da4373a34d38ddd2c2e7f6ca07c021271f9518d8217131ec033a4693ba8d85",
+      "joint_encoder.h": "7870c5d808ff7dbdc2b566e343be0dccc21908a0e0ac0ae47021a5780c183fc1",
+      "robot_view.js": "5378766b0f971bd22563a98e9a9fdd892606b203584a6cfa838e6cc86702ad98",
+      "motion.cpp": "803f07dd65086c03fce9731ff986ed2a854709f2e587ee856ee84b616f012881",
+      "motion.h": "86d04ef2b4f8e54d53db4cc5c498852b41334abaebbfcbd0b8744c9f7c7dda7d",
+      "drawing.js": "468ae8639cc3552e831c30912609fd408e4dc99d55e16785c1b90c37485fae02",
+      "drawing.css": "2a23b83ca39798a07418c2afafb71ebf6a867a52792e5b2825280929b38876bd",
+      "projects.js": "e9b080b0406c1a72a7efdcce964773a7092a89ea4872b6a1db374ca42fd11e66"
     }
   },
   "legacy_tool_versions": [
@@ -177,6 +194,20 @@
       "smart_trace.js": "178d028f877d16365de65cce3791afabff0694c36ef19832d4be4d3994d39127",
       "smart_path.js": "1bc6abd05ba6fc1acad9dd39deaafc82a35df858d5e159aa9aaa35517369440b",
       "smart_worker.js": "a417fd403bee40fc206351712b9ad1eb00c8d021450a98f370df7f6cadab336a"
+    },
+    "XYZ v5 + 工位零点与计数回放": {
+      "artwork.js": "7afb196a0af683f257d02031ddeb0c7c660d7c48abde17570a3b33ae2a378c66",
+      "svgpath.js": "6a3181793cf52456efaeb48d2beab2e1e2e9ca04d854b1ca0c30546084068125",
+      "hanzi.json": "f0fa755f1375e8db743b701c09ad374df553bdc3d654e96f164b8f06602c7c18",
+      "ARPHICPL.TXT": "5590533436c70f10f2f524ee61456238c290175c6662fbe1c700b5f038a6d328",
+      "smart.js": "8289e466e37f803041f81a1d70683d72c36d1cba1891b1070f10ecd7d5bc35b1",
+      "smart.css": "05df359f90e1ea138320400145c3cc32d776092537c8d365ebbbdec3c7852a13",
+      "smart_trace.js": "178d028f877d16365de65cce3791afabff0694c36ef19832d4be4d3994d39127",
+      "smart_path.js": "1bc6abd05ba6fc1acad9dd39deaafc82a35df858d5e159aa9aaa35517369440b",
+      "smart_worker.js": "a417fd403bee40fc206351712b9ad1eb00c8d021450a98f370df7f6cadab336a",
+      "calibration.py": "5631ac9d53024fde6389c260ef6f187da7821fafd280195ef060d455b41c6d35",
+      "calibration.js": "81d4d495a20ed2564a29f6afcc2309e7c5b40dbb3c88c0ad41d2e152b35072ab",
+      "calibration.css": "459a18776930f6fa525e79214cf5315344f4787dbc3cd8591f7a59c649cbe17b"
     }
   }
 }

@@ -15,6 +15,7 @@ import threading
 import time
 import webbrowser
 
+import calibration
 from ethercat_link import prepare_link
 from program import Program, MOTIONS, WORKPIECE_PORTS, compile_program, check_io, point_text, number, needs_servo, preview_rows
 
@@ -53,7 +54,7 @@ def model_signs():
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"无法读取 {BINARY.name} 运动学版本。{exc}") from exc
     fields = result.stdout.split()
-    if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v3"
+    if (result.returncode or len(fields) != 7 or fields[0] != b"lab2-flange-v5"
             or any(s not in (b"-1", b"1") for s in fields[1:])):
         raise SystemExit(f"{BINARY.name} 未匹配新版笛卡尔运动学。请解压完整安装包或重新编译内核。")
     required = ["artwork.js", "svgpath.js", "hanzi.json", "ARPHICPL.TXT"]
@@ -64,7 +65,7 @@ def model_signs():
     return b",".join(fields[1:])
 
 
-def preview(data, sample):
+def preview(data, sample, profile=None):
     """Predict the active branch at the sampled DI. Never talks to the live child."""
     if not sample:
         raise ValueError("预览需要读取当前关节角。")
@@ -91,7 +92,11 @@ def preview(data, sample):
               "inputWaits": input_waits, "unboundedWaits": unbounded}
     if not motions:
         return result
-    lines = [point_text([sample["q"]])]
+    # Controller.reserve starts at the last emitted target, whereas the
+    # displayed pose and calibration samples always use measured feedback.
+    raw = sample.get("target_counts")
+    lines = (["# " + " ".join(map(str, calibration.vector(raw, "target_counts", True)))]
+             if raw is not None else [point_text([sample["q"]])])
     reference = sample.get("jog_reference")
     if reference and motions[0][1]["type"] in ("JOG", "JOINT"):
         origin = " ".join(str(n) for n in reference["origin"])
@@ -102,7 +107,7 @@ def preview(data, sample):
     if not PREVIEW_SLOT.acquire(blocking=False):
         raise ValueError("另一条路线正在预览，请稍候。")
     try:
-        proc = subprocess.run([str(BINARY), "--preview"], cwd=ROOT, input="\n".join(lines)+"\n",
+        proc = subprocess.run([str(BINARY), "--preview"] + (profile.args() if profile else []), cwd=ROOT, input="\n".join(lines)+"\n",
                               capture_output=True, encoding="utf-8", timeout=30)
     except subprocess.TimeoutExpired as exc:
         raise ValueError("预览耗时超过 30 秒，请分段预览。") from exc
@@ -119,8 +124,18 @@ def preview(data, sample):
 
 
 class Panel:
-    def __init__(self, hardware):
+    def __init__(self, hardware, profile=None, replay=None):
+        if hardware and (not profile or not profile.hardware or not profile.zeros
+                         or profile.samples or replay is not None):
+            raise ValueError("实机仅使用本机零点表和实时编码器反馈。")
+        if replay is not None and profile is None:
+            raise ValueError("回放需要静止样本。")
         self.hardware = hardware
+        self.profile = profile
+        self.initial_counts = profile.frame(replay) if replay is not None else None
+        self.calibration = ({"station": profile.station, "source": profile.source,
+                             "zero_deg": profile.zeros, "replay": replay}
+                            if profile else None)
         self.lock = threading.RLock()
         self.process = None
         self.linking = self.link_worker = None
@@ -210,6 +225,10 @@ class Panel:
 
     def start_engine(self):
         command = [str(BINARY), "--hardware" if self.hardware else "--simulate"]
+        if self.profile:
+            command.extend(self.profile.args())
+        if self.initial_counts is not None:
+            command.extend(["--start-counts", *map(str, self.initial_counts)])
         if self.hardware and os.geteuid() != 0:
             command = ["sudo", "-n", "--"] + command
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -217,7 +236,7 @@ class Panel:
                                    bufsize=1, cwd=ROOT)
         self.process = process
         self.connected_at = time.monotonic()
-        self.note("连接实机控制器" if self.hardware else "连接本地模拟器")
+        self.note(("连接实机控制器 · " + self.profile.station) if self.hardware else "连接本地模拟器")
         threading.Thread(target=self.read_stream, args=(process, False), daemon=True).start()
         threading.Thread(target=self.read_stream, args=(process, True), daemon=True).start()
 
@@ -301,6 +320,7 @@ class Panel:
                 self.active_time = now
             age = now - self.sample_time if self.sample_time else None
             return {"mode": "hardware" if self.hardware else "simulate",
+                    "calibration": self.calibration,
                     "connected": self.owner is not None, "closing": self.closing,
                     "linking": self.linking is not None,
                     "owner": self.owner == client, "fresh": age is not None and age < STALE_SECONDS,
@@ -617,6 +637,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/editor.css": ("editor.css", "text/css"),
                   "/projects.js": ("projects.js", "text/javascript"),
                   "/manual.js": ("manual.js", "text/javascript"),
+                  "/calibration.css": ("calibration.css", "text/css"),
+                  "/calibration.js": ("calibration.js", "text/javascript"),
                   "/editor.js": ("editor.js", "text/javascript"),
                   "/dh-reference.jpg": ("dh-reference.jpg", "image/jpeg")}
         if self.path not in assets:
@@ -628,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, content, mime+"; charset=utf-8" if mime.startswith("text/") else mime)
 
     def do_POST(self):
-        if self.path not in ("/api/action", "/api/preview", "/api/check"):
+        if self.path not in ("/api/action", "/api/preview", "/api/check", "/api/calibration"):
             return self.respond(404,{})
         client = self.client()
         if not client:
@@ -640,13 +662,27 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n))
             if not isinstance(data,dict):
                 raise ValueError("无效命令。")
+            if self.path == "/api/calibration":
+                if self.server.panel.hardware:
+                    raise ValueError("请在本地模拟器中使用离线标定。")
+                profile = calibration.parse_profile(data)
+                if len(profile.samples) != 1:
+                    raise ValueError("网页一次核对一组静止样本。")
+                if not PREVIEW_SLOT.acquire(blocking=False):
+                    raise ValueError("离线计算繁忙，请稍后重试。")
+                try:
+                    return self.respond(200, calibration.analyze_sample(profile, 1))
+                except subprocess.TimeoutExpired as exc:
+                    raise ValueError("离线计算超时。") from exc
+                finally:
+                    PREVIEW_SLOT.release()
             if self.path == "/api/check":
                 compile_program(data)
             elif self.path == "/api/preview":
                 state = self.server.panel.snapshot(client)
                 if not state["fresh"] or state["closing"]:
                     raise ValueError("请先连接控制器以读取起点。")
-                return self.respond(200, preview(data, state["sample"]))
+                return self.respond(200, preview(data, state["sample"], self.server.panel.profile))
             else:
                 self.server.panel.action(client,data)
         except (ValueError, TypeError, OSError, OverflowError, RecursionError) as exc:
@@ -656,23 +692,57 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser=argparse.ArgumentParser(description="六轴机器人操作台")
-    parser.add_argument("--hardware", action="store_true", help="使用 Linux EtherCAT 总线")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hardware", action="store_true", help="使用 Linux EtherCAT 总线和本机零点表")
+    mode.add_argument("--check-station", action="store_true", help="离线核对实机零点，不打开总线")
     parser.add_argument("--port",type=int,default=8770)
     parser.add_argument("--open",action="store_true",help="启动默认浏览器")
+    parser.add_argument("--calibration", type=Path, help="模拟器离线标定 JSON")
+    parser.add_argument("--replay", type=int, help="从标定文件的第 N 组原始计数启动模拟器")
     args=parser.parse_args()
+    station = args.hardware or args.check_station
+    if station and (args.calibration or args.replay is not None):
+        parser.error("实机配置不接受离线标定文件或回放帧。")
+    if args.replay is not None and not args.calibration:
+        parser.error("--replay 需要配合 --calibration 标定文件。")
+    try:
+        if station:
+            profile = calibration.read_hardware_profile(ROOT / "hardware.local.json")
+        else:
+            profile = calibration.read_profile(args.calibration) if args.calibration else None
+        if args.replay is not None:
+            profile.frame(args.replay)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    if profile and not station:
+        print(f"离线标定 · {profile.station} · {profile.source}", flush=True)
     if args.hardware and sys.platform != "linux":
         parser.error("实机模式须在 Linux 工控机运行。")
     if not 0 < args.port <= 65535:
         parser.error("端口范围为 1 至 65535。")
     check_tool_mask()
     signs = model_signs()
+    if station:
+        # Validate the installed binary against the same immutable profile
+        # that will be handed to the controller and all preview processes.
+        try:
+            raw = [round(z / calibration.DEG) for z in profile.zeros]
+            loaded, _ = calibration.probe(raw, profile.zeros)
+        except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            parser.error(f"离线核对实机零点失败。{exc}")
+        if tuple(loaded["zero_deg"]) != profile.zeros:
+            parser.error("内核读取的六轴零点与实机配置不一致。")
+        print(f"实机工位 · {profile.station} · J1 至 J6 零点（°）", *profile.zeros, flush=True)
+        if args.check_station:
+            print("实机配置已通过离线核对。未连接 EtherCAT，未验证机械零位。")
+            return
     try:
         server=ThreadingHTTPServer(("127.0.0.1",args.port),Handler)
     except OSError as exc:
         parser.exit(1,f"操作台端口不可用：{exc}\n")
     server.dh_signs = signs
     server.key=secrets.token_urlsafe(32)
-    server.panel=Panel(args.hardware)
+    server.panel=Panel(args.hardware, profile, args.replay)
     url=f"http://127.0.0.1:{server.server_port}/"
     print(("实机" if args.hardware else "本地模拟") + "操作台  " + url,flush=True)
     if args.open:

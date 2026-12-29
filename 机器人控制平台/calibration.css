@@ -1,0 +1,18 @@
+#calibration {padding: 4px 8px; font-size: 12px; white-space: nowrap;}
+.cal-report {display: grid; gap: 7px; min-width: 0; font-size: 13px; overflow: auto;}
+.cal-report code {overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px;}
+.cal-report table {width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse;}
+.cal-report th, .cal-report td {padding: 4px 5px; text-align: right; white-space: normal; border-bottom: 1px solid #81969844;}
+.cal-report th:first-child, .cal-report td:first-child {text-align: left;}
+#content .field[hidden], #calibration[hidden] {display: none;}
+#dlg:has(.cal-report) {width: min(810px,94vw);}
+#dlg:has(.cal-report) #content {gap: 9px; grid-template-columns: minmax(0,1fr);}
+#dlg:has(.cal-report) #content > p {margin: 0; line-height: 1.45;}
+#dlg:has(.cal-report) .cal-report p {margin: 0; line-height: 1.45;}
+#dlg:has(.cal-report) .cal-report tr > * {vertical-align: middle; line-height: 1.4;}
+#dlg:has(.cal-report) .cal-report tr > :first-child {white-space: nowrap;}
+@media(min-width: 770px) {
+  #dlg:has(.cal-report) #content {grid-template-columns: minmax(150px,1fr) minmax(0,2fr); gap: 10px 16px;}
+  #dlg:has(.cal-report) #content > :not(label) {grid-column: 1/-1;}
+  #dlg:has(.cal-report) .cal-report code {font-size: 13px;}
+}

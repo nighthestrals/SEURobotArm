@@ -1,6 +1,7 @@
 #ifndef LAB3_JOINT_ENCODER_H
 #define LAB3_JOINT_ENCODER_H
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -11,8 +12,15 @@ namespace joint_encoder {
 // The six axes on this lab arm use 19-bit encoders and a unit reduction ratio.
 constexpr int resolution_bits = 19;
 constexpr double counts_per_degree = (1 << resolution_bits) / 360.0;
-constexpr double zero_deg[] = {71.030731, -22.974472, -81.114120,
-                               80.088272, 8.069458, -114.270859};
+// One set per process, selected before creating any worker threads. The
+// function-local static of this external inline function is shared across TUs.
+using Zeros = std::array<double, 6>;
+inline Zeros& zero_deg()
+{
+    static Zeros offsets{{71.030731, -22.974472, -81.114120,
+                          80.088272, 8.069458, -114.270859}};
+    return offsets;
+}
 constexpr int direction[] = {-1, -1, -1, -1, -1, -1};
 
 inline void check_axis(int axis)
@@ -23,7 +31,7 @@ inline void check_axis(int axis)
 inline double degrees(int axis, int counts)
 {
     check_axis(axis);
-    return (counts / counts_per_degree - zero_deg[axis]) * direction[axis];
+    return (counts / counts_per_degree - zero_deg()[axis]) * direction[axis];
 }
 
 inline int relative_target(int axis, int origin_counts, double relative_degrees)
